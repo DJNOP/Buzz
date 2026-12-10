@@ -1,60 +1,46 @@
-# Local Multiplayer Party Game
+# Buzz
 
-> Working project description; the final game name and branding remain unresolved.
+> Buzz is the working title of this repository, not the name of the game. The final game name and branding remain unresolved.
 
 This repository contains an original shared-screen local multiplayer party-game prototype. Two to four players use phone browsers as simple controllers while the host runs in a desktop browser connected to a television or other shared display.
 
+![Host screen during a four-player round of Signal Sprint](docs/art-provenance/pixellab/qa/distinct-stations-four-player-1280x720.png)
+
+*The host screen during a four-player round of Signal Sprint, the one minigame in the prototype. This is a browser-QA screenshot kept in the repository; the robot and station art is temporary prototype material.*
+
 The product is intended to be family-friendly and still entertaining for adults with friends. It is neither specifically a children's game nor a drinking game. Alcohol is outside the product's branding, rules, scoring, and initial gameplay.
 
-## Current state
+## Status
 
-Roadmap Milestones 1–7 and a provisional themed presentation slice are implemented:
+Buzz is a personal prototype in progress. One minigame, Signal Sprint, is playable on a local network: a host creates a room, up to four phones join by QR code or room code, and the server runs a 30-second round with scoring, results, and replay.
 
-- A real phone successfully connected over local Wi-Fi and produced exactly one low-latency host event per deliberate primary-button press, including rapid presses.
-- A host creates one temporary four-character room code for up to four distinctly identified controllers.
-- Every controller has one large primary action and four smaller labelled secondary controls.
-- Typed `down` and `up` phases reach only the controller's own room host.
-- Capacity, invalid joins, duplicate names, disconnection, 20-second reconnection, grace expiry, isolation, and host closure are handled.
-- The host detects suitable local IPv4 addresses and generates a local SVG QR code containing a controller URL and the room code.
-- A scanned controller link prefills the room code but still requires a display name and server-validated join.
-- Manual room-code entry remains fully supported.
-- Signal Sprint provides one primitive server-authoritative validation game with
-  a lobby, three-second countdown, 30-second round, results, replay, and return
-  to lobby.
-- Correct five-button matches score and advance a geometric marker; wrong
-  matches record a mistake and cause a 600 ms server-authoritative stun.
-- The first player to 15 wins immediately. Otherwise the highest score wins at
-  the time limit, including explicit joint winners for ties.
-- Players retain round state through temporary reconnection, late joiners wait
-  for the next round, and expired participants become inactive for that round.
-- Signal Sprint now takes place in one connected temporary Event Rescue venue.
-  A reversible PixelLab prototype path supplies one approved neutral robot per
-  player and four-state station art for lighting, sound, decorations/event
-  setup, and stage machinery; P1 is red/circle, P2 blue/square, P3
-  yellow/triangle, and P4 green/diamond.
-- One to four active workstations scale across the foreground without empty
-  placeholders. Each robot operates a desk-mounted independent cue while the
-  slot-mapped station changes its own part of the central stage: lighting,
-  speaker signals, venue dressing, or curtains/backdrop/platform.
-- The repository-owned CSS robot and station remain the intentional
-  working/losing and image-load fallback. Set
-  `VITE_SIGNAL_SPRINT_PIXELLAB_SPRITES=false` at build or dev startup to use
-  that fallback for every generated state.
-- The host acknowledges every accepted server-received controller down, while
-  correct, wrong, stunned, working, winning, and losing presentation remains
-  derived from authoritative game snapshots.
-- Joined phones use a vertical no-scroll layout: a large round A followed by
-  full-width 1 RED, 2 BLUE, 3 YELLOW, and 4 GREEN controls.
+According to the [project status](PROJECT_STATUS.md), no playtest with two to four people has been documented, so whether the game is enjoyable is not yet known; that playtest is the next step. Signal Sprint, its Event Rescue setting, and the robot and station art are provisional prototype content, not final branding or production artwork. The robot and station sprites were generated with PixelLab and are documented in the [provenance record](docs/art-provenance/pixellab/README.md). There is no second minigame, tournament flow, audio, account system, database, internet play, or deployment.
 
-Signal Sprint and its Event Rescue world are provisional prototype content used
-to validate the shared-screen gameplay loop. They are not final branding,
-production artwork, or an approved production minigame. The PixelLab files are
-an internal production-pipeline proof with recorded provenance, not cleared
-commercial art. The four slot-tied station responsibilities are provisional
-presentation candidates; their final roles and art direction remain unresolved
-pending multiplayer playtesting. The project
-still contains no tournament flow, audio production, game engine, progression,
-matchmaking, accounts, database, deployment, or cloud service.
+The detailed list of implemented behaviour is in [docs/current-state.md](docs/current-state.md).
+
+## Run it locally
+
+Requirements: npm and Node.js `^20.19.0` or `>=22.12.0`, which the Vite version in the lockfile requires.
+
+```powershell
+npm install
+npm run dev
+```
+
+`npm run dev` builds the shared package and starts three processes: the Socket.IO server on port 3001, the host on port 5173, and the phone controller on port 5174.
+
+1. Open the host at [http://localhost:5173](http://localhost:5173) and select **Create room**.
+2. Connect the phones to the same trusted private network, scan the QR code shown on the host, enter a display name, and join. As a fallback, open `http://<computer-ip>:5174` on the phone and enter the room code.
+3. Select **Start Signal Sprint** on the host.
+
+On Windows, use `npm.cmd` in place of `npm` if PowerShell blocks `npm.ps1`, or use the `START_BUZZ.cmd` and `STOP_BUZZ.cmd` launchers. The sections below describe the launchers, local-network play, the automated checks, and the manual test procedures in more detail.
+
+## Stack
+
+- TypeScript, organised as native npm workspaces.
+- Host and phone controller: React 19 with Vite 8. The host renders the join QR code locally with `qrcode.react`.
+- Server: Node.js with Socket.IO 4. Rooms and game state are held in memory only.
+- Tests: Vitest. A GitHub Actions workflow runs `npm ci`, typecheck, the tests, and the production build.
 
 ## Repository layout
 
@@ -286,6 +272,7 @@ design skill is implied for every edit. Stop when the agreed outcome is delivere
 ## Documentation
 
 - [Project status](PROJECT_STATUS.md) — current phase, completed milestones, next step, and known issues.
+- [Current state](docs/current-state.md) — detailed list of implemented behaviour, moved from this README.
 - [Product](docs/product.md) — product vision, experience principles, MVP boundaries, and originality requirements.
 - [Architecture](docs/architecture.md) — authority, address discovery, QR construction, reconnection, and protocol behaviour.
 - [Roadmap](docs/roadmap.md) — ordered, evidence-driven milestones.
