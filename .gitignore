@@ -26,6 +26,9 @@ pnpm-debug.log*
 .cache/
 .vite/
 
+# Local agent and tool configuration
+.codex/
+
 # Disposable PixelLab generation and review work
 temp/pixellab/
 
