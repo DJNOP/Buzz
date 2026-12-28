@@ -146,7 +146,7 @@ function scan({ BM, frame }, clips, hz = 120) {
         for (const q of ['N', 'F']) {
           const seam = { a: s[who].arms[q].a, r: SEAM[who][q] };
           for (const [part, list] of Object.entries(me.arms[q])) {
-            for (const [name, solids] of own) { const h = hit(list, solids, seam); if (h) keep(report.arms, `${c.name} ${who}.${q} ${part} > ${name}`, t, h.d, { h }); }
+            for (const [name, solids] of own) { const h = hit(list, solids, part === 'up' && name === 'krop' ? seam : null); if (h) keep(report.arms, `${c.name} ${who}.${q} ${part} > ${name}`, t, h.d, { h }); }
             const g = hit(list, me.legs); if (g) keep(report.legs, `${c.name} ${who}.${q} ${part} > ben`, t, g.d, { h: g });
           }
         }
@@ -177,7 +177,7 @@ function sink(arm, leg, depth) {
   for (let d = 0; d < 1.5; d += 0.004) { const x = move(d); if (!depth) return x; const h = hit([x], [{ ...leg }]); if (h && Math.abs(-signed(h.solid.mesh, h.l) * h.scale - depth) < 0.006) return x; }
   throw new Error('Kunne ikke lægge armen i dybden ' + depth);
 }
-// Negativ kontrol gennem selve scanneren: hvert armstykke i eget ben skal afvises, det urørte billede skal bestå.
+// Negativ kontrol gennem selve scanneren: hvert armstykke i eget ben og en håndflade i egen krop skal afvises, det urørte billede skal bestå.
 function control({ BM, frame }) {
   const clip = [{ name: 'kontrol', duration: 0, state: () => BM.state('A', 0) }], clean = scan({ BM, frame }, clip); if (clean.bad.length) throw new Error('Det urørte billede fejler: ' + clean.bad);
   let n = 0;
@@ -185,6 +185,12 @@ function control({ BM, frame }) {
     const spoiled = s => { const r = frame(s), p = parts(r.items, who), it = p.arms[q][part][0], leg = p.legs.find(x => /Shin$/.test(x.mesh.name)); r.items[r.items.indexOf(it)] = sink(it, leg, depth); return r; };
     const bad = scan({ BM, frame: spoiled }, clip).bad.filter(b => b.startsWith(`arm: kontrol ${who}.${q} ${part} > ben`)); if (bad.length !== 1) throw new Error(`${who}.${q} ${part} i eget ben (${depth || 'midt i'}) blev ikke afvist`); n++;
   }
+  // Håndfladen flyttet ind i egen krop tæt ved skulderen: skulderskålens undtagelse gælder kun overarmen og må ikke skjule den.
+  const s = BM.state('A', 0).orange, to = at(s.chest, -0.62, 0.66, 0.04), key = 'kontrol orange.N palm > krop';
+  const palmIn = x => { const r = frame(x), it = parts(r.items, 'orange').arms.N.palm[0]; r.items[r.items.indexOf(it)] = { ...it, m: [...it.m.slice(0, 12), ...to, 1] }; return r; };
+  const r = scan({ BM, frame: palmIn }, clip), found = r.arms[key];
+  if (r.bad.filter(b => b.startsWith(`arm: ${key} `)).length !== 1) throw new Error('orange.N palm i egen krop ved skulderen blev ikke afvist');
+  if (len(sub(found.w, s.arms.N.a)) >= SEAM.orange.N) throw new Error('Kontrolpunktet ligger uden for skulderskålen og prøver ikke undtagelsen'); n++;
   return n;
 }
 module.exports = { load, scan, LIMIT, armLimit, parts, hit, signed, sink, control };
@@ -192,7 +198,7 @@ module.exports = { load, scan, LIMIT, armLimit, parts, hit, signed, sink, contro
 if (require.main === module) {
   const arg = k => process.argv.find(a => a.startsWith(`--${k}=`))?.split('=')[1], dir = path.resolve(process.argv.slice(2).find(a => !a.startsWith('--')) || path.join(__dirname, '..'));
   const lib = load(dir);
-  console.log(`negativ kontrol: ${control(lib)} arm-i-ben-overlap afvist, urørt billede godkendt`); if (process.argv.includes('--kontrol')) return;
+  console.log(`negativ kontrol: ${control(lib)} arm-overlap afvist, urørt billede godkendt`); if (process.argv.includes('--kontrol')) return;
   const r = scan(lib, ['A', 'B'].map(v => ({ name: v, duration: lib.BM.DURATION, state: t => lib.BM.state(v, t) })), Number(arg('hz')) || 120);
   if (arg('json')) fs.writeFileSync(arg('json'), JSON.stringify(r, (k, x) => typeof x === 'number' ? +x.toFixed(5) : x, 1));
   for (const [k, x] of Object.entries(r.floor)) if (/Sole/.test(k)) console.log('sål', k, 'min', x.min.toFixed(5), '@', x.t.toFixed(3));
