@@ -45,6 +45,15 @@ Spillets egen server afgør point, fejl, pauser og tid, og telefonen er den uæn
 `timeline.ts` bestemmer kun, hvornår der trykkes i den faste runde, og skriver `tape.js`. `arena.js` gør serverens
 beskeder og den trykkede knap til bevægelse, `scene.js` tegner, og `live.ts` er den lokale server.
 
+## Kilde og test
+
+[`arena.js`](arena.js) omsætter serverens udfald og den valgte knap til handling.
+[`scene.js`](scene.js) tegner signalet og robotterne. Brug
+[`browser.cjs --signal`](tests/browser.cjs) til at måle farven i det viste
+billede. Prøven kontrollerer også, at slukkede låse ikke ligner aktive signaler.
+Med [`geometry.cjs --kontrol`](../robot-motion/tests/geometry.cjs) kan du se,
+at en indsat arm i robottens eget ben bliver afvist.
+
 ## Kontrol, fra projektets rod
 
 ```powershell

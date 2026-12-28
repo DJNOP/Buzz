@@ -1,12 +1,16 @@
 # Project Status
 
-- **Audit date:** 2026-09-17
-- **Repository baseline:** `main` contains the implemented Milestones 1–7
-  prototype; paused Lighting pre-production remains on its art branch.
-- **Current phase:** Gameplay validation
-- **Current milestone:** Roadmap Milestone 8 — run one physical
-  two-to-four-player Signal Sprint playtest and determine whether players want
-  another round.
+## Current status (2026-12-29)
+
+- **Goal.** Validate Signal Sprint with two to four people on phones and a TV.
+- **Verified versions.** `main` at `0ef05a8` has the standard game.
+  `studio/integration` at `64fef73` adds the repeatable round and technical
+  arena preview from [PR #8](https://github.com/DJNOP/Buzz/pull/8).
+  `validate` passed on the reviewed PR head. Use the
+  [README](README.md#start-here) to reach each guide.
+- **Next.** Run the [physical playtest](README.md#manual-signal-sprint-playtest).
+  Record whether players want a second round, plus readability, QR,
+  reconnection, controller comfort, and perceived latency.
 
 ## Project objective
 
@@ -46,7 +50,7 @@ competitive, and replayable.
 - Windows start/stop launchers that wrap the canonical development command and
   track only their dedicated Buzz process tree.
 
-## Current work
+## Technical and prototype evidence
 
 **Technical previews for [#5](https://github.com/DJNOP/Buzz/issues/5), 2026-12-28.**
 [Replay draft #6](https://github.com/DJNOP/Buzz/pull/6) provides the verified base
@@ -59,14 +63,13 @@ Typecheck, all 112 tests, and the production build passed. The multiplayer smoke
 script also passed against built entry pages and Socket.IO on loopback with a
 synthetic discovery address. Physical phone, camera, and TV playtests are pending.
 
-Reviewed technical previews use the separate `studio/integration` branch.
-The next product milestone is a physical playtest with two to four phones and a TV.
+The reviewed technical previews were integrated via PR #8.
 The [arena preview guide](prototypes/signal-sprint-arenas/README.md) lists the start
 commands and browser checks.
 
 The paragraphs below are from the 2026-09-17 audit.
 
-No application implementation is currently required. This audit re-established
+The audit made no application changes. It re-established
 the repository evidence and documentation.
 
 The paused `art/signal-sprint-lighting-station-kit` branch contains a detailed
@@ -76,20 +79,7 @@ references. A separate unmerged branch,
 runtime experiment. Neither is evidence that Signal Sprint is fun, and both
 should remain paused until the physical playtest supplies a reason to continue.
 
-## Next
-
-1. Run the documented physical playtest with two to four phones and a TV.
-2. Record enjoyment, desire for another round, social/readability issues,
-   controller comfort, QR/device friction, and perceived latency.
-3. Use that evidence to choose exactly one follow-up: revise Signal Sprint,
-   prototype a second game, or resume only the visual work the test justifies.
-
-## Current blockers
-
-No known technical blocker. Product progress now depends on arranging and
-recording the physical multiplayer playtest.
-
-## Validation status
+## Historical validation (2026-09-17 audit)
 
 | Area | Verified status |
 | --- | --- |
@@ -139,11 +129,11 @@ minimizing production-art investment until the interaction is validated.
 - [PixelLab provenance](docs/art-provenance/pixellab/README.md) — temporary asset audit trail.
 - [Agent guidance](AGENTS.md) — repository working rules.
 
-## Current workflow behavior
+## Workflow history
 
-Current for this checkout (workflow PR [#2](https://github.com/DJNOP/Buzz/pull/2),
-branch `codex/workflow-controls-20261008`): agent startup reads `PROJECT_STATUS.md` and
-only the task-relevant documents; `.codex/config.toml` no longer overrides model or
+Workflow PR [#2](https://github.com/DJNOP/Buzz/pull/2) merged the October 2026
+guidance and CI setup. Agent startup reads `PROJECT_STATUS.md` and only the
+task-relevant documents; `.codex/config.toml` no longer overrides model or
 effort, so user settings apply; and `.github/workflows/ci.yml` (job `validate`: Node 24,
 `npm ci`, shared build, typecheck, tests, production build; read-only permissions) is a
 real workflow definition. Evidence: the exact-head review and a passing `validate` check

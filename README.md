@@ -6,6 +6,16 @@ This repository contains an original shared-screen local multiplayer party-game 
 
 The product is intended to be family-friendly and still entertaining for adults with friends. It is neither specifically a children's game nor a drinking game. Alcohol is outside the product's branding, rules, scoring, and initial gameplay.
 
+## Start here
+
+- [Current goal, verified version, and next step](PROJECT_STATUS.md)
+- [Start the standard game](#start-buzz) or [run the physical playtest](#manual-signal-sprint-playtest).
+- [Check Signal Sprint rules](docs/signal-sprint-replay.md#source-and-focused-check) or [check the arena preview](prototypes/signal-sprint-arenas/README.md#kilde-og-test).
+
+Run the guide commands from the repository root. If a guide is missing, verify
+the checkout and branch against the version in the status page before running
+anything. The arena preview is on the integration or local preview branch.
+
 ## Current state
 
 Roadmap Milestones 1–7 and a provisional themed presentation slice are implemented:
