@@ -11,6 +11,17 @@ Shared vocabulary for Buzz. Mechanics live in [architecture](docs/architecture.m
 - **Scored point** — a `down` that the game rules matched to the player's target.
   Only the server awards points.
 - **Mistake** — a `down` on any other button while the player may act. It starts a stun.
+- **Physical reaction** — what a character and its stage show because of a scored
+  point or a mistake. It follows the server's result and never decides it. An
+  accepted input alone gets at most a small neutral acknowledgement.
+- **Robot action** (*robothandling*) — the movement a robot makes at the part of
+  its stage that belongs to the button actually pressed, right or wrong. It is a
+  physical reaction, not a source of points.
+- **Action cue** (*handlingssignal*) — the light on the physical part that is the
+  player's next target, in that button's colour. It shows what is asked for, never what was pressed.
+- **Game outcome** (*spiludfald*) — the server's result for one press: a scored
+  point or a mistake, with player, button, and time. A press that is early,
+  stunned, or redelivered has none.
 - **Stun** — 600 ms in which the player's presses have no game effect. It ends
   exactly at `stunnedUntil`; a press at that instant counts.
 - **Reconnect** — the same player returning on a new connection within the grace
