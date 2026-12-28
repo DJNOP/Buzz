@@ -1,5 +1,5 @@
 // Regler, årsagsrækkefølge, silhuetter og geometri for begge baner, uden browser.
-//   node --import tsx prototypes/signal-sprint-arenas/tests/arena.ts [--hz=60] [--alt]   (--alt viser alle fund)
+//   node --import tsx prototypes/signal-sprint-arenas/tests/arena.ts [--hz=60] [--alt] [--kontrol]   (--alt viser alle fund, --kontrol springer den langsomme gennemgang over)
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -101,17 +101,36 @@ const lowest = (it: any) => { const { m, mesh: { p } } = it; let y = Infinity; f
 const SEAM: Record<string, number> = { orange: 0.255, teal: 0.33, bulder: 0.3, fjeder: 0.25 }, found = new Map<string, { d: number; t: number; h: any; n: number }>(), floor: Record<string, number> = {}, hover: Record<string, number> = {}; let grip = 0, gripAt = "", slip = 0, slipAt = "";
 const legs = (id: string, t: number, g: Group) => { for (const [part, list] of Object.entries(g.arms)) note(`${id} ${part} > ben`, t, hit(list, g.legs)); };
 const note = (key: string, t: number, h: any) => { if (!h) return; const r = found.get(key); if (!r) found.set(key, { d: h.d, t, h, n: 1 }); else { r.n++; if (h.d > r.d) Object.assign(r, { d: h.d, t, h }); } };
-const clips = ARENAS.flatMap((arena) => [["fast", arena, recording, 36.5], ["hurtig", arena, early, 11], ["alle", arena, allButtons, 11]] as const);
+/** Arm mod egen krop og eget hoved. Skulderskålens undtagelse gælder kun overarmen mod kroppen, aldrig hånd, underarm eller hoved. */
+const ownBody = (id: string, t: number, r: any, g: Group) => { for (const [part, list] of Object.entries(g.arms)) { const seam = part.startsWith("up") ? { a: r.b.arms[part.at(-1)!].a, r: SEAM[r.who] } : undefined;
+  note(`${id} ${part} > krop`, t, hit(list, g.body, seam)); note(`${id} ${part} > hoved`, t, hit(list, g.head)); } };
+const measure = () => [...found].map(([key, r]) => ({ key, ...r, d: -signed(r.h.solid.mesh, r.h.l) * r.h.scale, what: `${r.h.mesh} i ${r.h.into}` })).sort((a, b) => b.d - a.d), limit = (key: string) => armLimit(key.replace(/ up[NF] /, " up ")), exceeded = () => measure().filter((r) => r.d > limit(r.key));
+
+// negativ kontrol: hvert armstykke lagt i robottens eget ben skal afvises med samme måling og grænse
+{ found.clear(); let n = 0; const show = act("A", recording), s = show.state(3.4), G = split(s, scene.frame(s).items); for (const [w, g] of Object.entries(G)) legs(`ren ${w}`, 0, g); assert.deepEqual(exceeded(), []);
+  for (const [w, g] of Object.entries(G)) for (const part of Object.keys(g.arms)) for (const depth of part.startsWith("up") ? [0, 0.03] : [0]) { found.clear(); const leg = g.legs.find((x) => /Shin|uBelt/.test(x.mesh.name)) ?? g.legs[3]; legs(w, 0, { ...g, arms: { [part]: [sink(g.arms[part]![0], leg, depth)] } }); assert.ok(exceeded().length, `${w} ${part} i eget ben blev ikke afvist`); n++; }
+  ok(`negativ kontrol: ${n} arm-i-ben-overlap afvist, urørt billede godkendt`); }
+// negativ kontrol: oranges nære håndflade flyttet ind i egen krop tæt ved skulderen, inden for den gamle undtagelses radius
+for (const arena of ARENAS) { const s = act(arena, recording).state(3.4), G = split(s, scene.frame(s).items), r = s.list.find((x: any) => x.who === "orange"), g = G.orange!, key = `${arena} orange handN > krop`;
+  found.clear(); for (const q of s.list) ownBody(`${arena} ${q.who}`, 3.4, q, G[q.who]!); assert.deepEqual(exceeded(), [], `${arena}: urørt billede`);
+  const torso = g.body.find((x) => x.mesh.name === "oTorso"), [palm, ...rest] = g.arms.handN!, inside = { ...palm, m: [...palm.m.slice(0, 12), ...BM.tp(torso.m, [-0.62, 0.66, 0.04]), 1] }, seam = { a: r.b.arms.N.a, r: SEAM.orange };
+  assert.equal(hit([inside], g.body, seam), null, `${arena}: skulderskålen skal kunne skjule dette overlap, ellers prøver kontrollen ikke undtagelsen`);
+  found.clear(); ownBody(`${arena} orange`, 3.4, r, { ...g, arms: { ...g.arms, handN: [inside, ...rest] } }); const bad = exceeded(); assert.deepEqual(bad.map((x) => x.key), [key], `${arena}: håndflade i egen krop ved skulderen blev ikke afvist`);
+  assert.ok(bad[0]!.h.shoulder === 9 && BM.len(BM.sub(bad[0]!.h.w, seam.a)) < seam.r, `${arena}: fundet ligger uden for skulderskålen`);
+  ok(`${arena}: håndflade i egen krop ved skulderen afvist, dybde ${bad[0]!.d.toFixed(6)} (grænse ${limit(key)}), ${BM.len(BM.sub(bad[0]!.h.w, seam.a)).toFixed(6)} fra skulderen; urørt billede godkendt`); }
+found.clear();
+
+const quick = process.argv.includes("--kontrol"), clips = quick ? [] : ARENAS.flatMap((arena) => [["fast", arena, recording, 36.5], ["hurtig", arena, early, 11], ["alle", arena, allButtons, 11]] as const);
 for (const [name, arena, trace, duration] of clips) {
   const show = act(arena, trace), was: Record<string, any> = {};
   for (let i = 0; i <= duration * hz; i++) {
     const t = i / hz, s = show.state(t), { items } = scene.frame(s), G = split(s, items), where = `${arena} ${name}`;
     for (const r of s.list) {
-      const g = G[r.who]!, id = `${where} ${r.who}`, seams: Record<string, any> = { N: { a: r.b.arms.N.a, r: SEAM[r.who] }, F: { a: r.b.arms.F.a, r: SEAM[r.who] } };
+      const g = G[r.who]!, id = `${where} ${r.who}`;
       const low = Math.min(...g.all.map(lowest)); floor[r.who] = Math.min(floor[r.who] ?? 9, low); const feet = r.b.feet; if (!feet || feet.N.contact || feet.F.contact) hover[r.who] = Math.max(hover[r.who] ?? 0, Math.min(...g.soles.map(lowest))); // begge fødder i luften er et hop
       const others = s.list.filter((q: any) => q !== r && Math.abs(q.n - r.n) === 1).flatMap((q: any) => [...G[q.who]!.body, ...G[q.who]!.head]), stage = items.filter((x: any) => (x.tag === "stage" || x.tag === "sign" || ["device", "ratchet", "mirror", "gate", "receiver"].includes(x.tag)) && Math.abs(x.m[12] - r.st.x) < 3 && x.mesh.name !== "b34,0.3,17,0.02");
-      for (const [part, list] of Object.entries(g.arms)) { const q = part.at(-1)!;
-        note(`${id} ${part} > krop`, t, hit(list, g.body, seams[q])); note(`${id} ${part} > hoved`, t, hit(list, g.head, seams[q])); note(`${id} ${part} > nabo`, t, hit(list, others)); note(`${id} ${part} > bane`, t, hit(list, stage)); }
+      ownBody(id, t, r, g);
+      for (const [part, list] of Object.entries(g.arms)) { note(`${id} ${part} > nabo`, t, hit(list, others)); note(`${id} ${part} > bane`, t, hit(list, stage)); }
       legs(id, t, g);
       note(`${id} krop > bane`, t, hit([...g.body, ...g.head], stage));
       for (const q of r.dev.hands) { const a = r.b.arms[q], k = r.who === "orange" ? 1.12 : 1.08, gap = BM.len(BM.sub(BM.tp(a.hand, [0, 0.2 * k, 0.1 * k]), a.bar)); if (a.w > 0.999 && gap > grip) { grip = gap; gripAt = `${id}.${q}@${t.toFixed(2)}`; } }
@@ -123,13 +142,9 @@ for (const [name, arena, trace, duration] of clips) {
     }
   }
 }
-const measure = () => [...found].map(([key, r]) => ({ key, ...r, d: -signed(r.h.solid.mesh, r.h.l) * r.h.scale, what: `${r.h.mesh} i ${r.h.into}` })).sort((a, b) => b.d - a.d), list = measure(), limit = (key: string) => armLimit(key.replace(/ up[NF] /, " up ")), over = list.filter((r) => r.d > limit(r.key));
+const list = measure(), over = exceeded();
 if (process.argv.includes("--alt")) { for (const r of list.slice(0, 60)) console.log(r.d > limit(r.key) ? "OVER" : "    ", r.key, r.d.toFixed(3), `@${r.t.toFixed(2)}`, r.what, r.n); console.log({ floor, hover, grip, gripAt, slip, slipAt }); }
 assert.deepEqual(over.map((r) => `${r.key} ${r.d.toFixed(3)} @${r.t.toFixed(2)} (${r.what})`), []);
 for (const [w, y] of Object.entries(floor)) assert.ok(y > -LIMIT.floor, `${w} under dæk ${y}`); for (const [w, y] of Object.entries(hover)) assert.ok(y < 0.006, `${w} svæver ${y}`);
 assert.ok(grip < 0.06, `hånd slipper stangen: ${grip} ${gripAt}`); assert.ok(slip < 0.001, `plantet fod glider ${slip} ${slipAt}`);
-// negativ kontrol: hvert armstykke lagt i robottens eget ben skal afvises med samme måling og grænse
-{ found.clear(); let n = 0; const show = act("A", recording), s = show.state(3.4), G = split(s, scene.frame(s).items); for (const [w, g] of Object.entries(G)) legs(`ren ${w}`, 0, g); assert.deepEqual(measure().filter((r) => r.d > limit(r.key)), []);
-  for (const [w, g] of Object.entries(G)) for (const part of Object.keys(g.arms)) for (const depth of part.startsWith("up") ? [0, 0.03] : [0]) { found.clear(); const leg = g.legs.find((x) => /Shin|uBelt/.test(x.mesh.name)) ?? g.legs[3]; legs(w, 0, { ...g, arms: { [part]: [sink(g.arms[part]![0], leg, depth)] } }); assert.ok(measure().some((r) => r.d > limit(r.key)), `${w} ${part} i eget ben blev ikke afvist`); n++; }
-  ok(`negativ kontrol: ${n} arm-i-ben-overlap afvist, urørt billede godkendt`); }
-ok(`geometri ${hz} Hz, begge baner: laveste punkt ${Math.min(...Object.values(floor)).toFixed(4)}, højeste laveste sål ${Math.max(...Object.values(hover)).toFixed(4)}, hånd til stang højst ${grip.toFixed(3)}, største fund ${list[0] ? `${list[0].key} ${list[0].d.toFixed(3)}` : "ingen"}`);
+if (!quick) ok(`geometri ${hz} Hz, begge baner: laveste punkt ${Math.min(...Object.values(floor)).toFixed(4)}, højeste laveste sål ${Math.max(...Object.values(hover)).toFixed(4)}, hånd til stang højst ${grip.toFixed(3)}, største fund ${list[0] ? `${list[0].key} ${list[0].d.toFixed(3)}` : "ingen"}`);

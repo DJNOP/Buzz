@@ -61,6 +61,7 @@ node prototypes/robot-motion/tests/geometry.cjs --kontrol                 # vise
 Kun browsertesten kræver Playwright og Edge; Playwright er ikke en del af projektet. Dens fire telefoner er efterlignet i
 browseren på samme computer. Rigtige telefoner, kamera og fjernsyn over `--lan` skal prøves for sig.
 
-Signalet er kun farve. Hver farve har dog altid sin faste plads på vælgeren, som også kan læses uden farvesyn.
+Signalet er kun farve. Hver farve har en fast plads på vælgeren, men pladserne svarer ikke til telefonens knapper.
+Det er ikke afprøvet, om signalet kan læses uden farvesyn.
 
 Overarmen må kun nå ind i robottens egen krop ved skulderen. Geometritesten måler ikke hoftesamlinger, antenner og Fjeders hale, eller en hånd mod sin egen stang.
