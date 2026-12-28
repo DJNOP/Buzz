@@ -5,6 +5,18 @@ export interface LogicalButtonEvent {
   phase: ButtonPhase;
 }
 
+/** Numbers sent events so the server can ignore a redelivered packet. */
+export const createInputSequence = () => {
+  let last = 0;
+  return {
+    next: () => (last += 1),
+    /** Never moves back: input sent while a reconnect is pending is already numbered. */
+    resumeFrom(lastSeenByServer: number) {
+      last = Math.max(last, lastSeenByServer);
+    },
+  };
+};
+
 export interface InputTracker {
   pointerDown: (pointerId: number, button: ControllerButton) => void;
   pointerUp: (pointerId: number) => void;

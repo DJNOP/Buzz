@@ -1,0 +1,20 @@
+{
+  "id": "signal-sprint-reference-v1",
+  "roomCode": "BUZZ",
+  "randomValue": 0,
+  "players": ["Player 1", "Player 2"],
+  "events": [
+    { "id": "start", "at": 0, "type": "start" },
+    { "id": "p1-correct", "at": 3100, "type": "press", "player": 1, "button": "primary" },
+    { "id": "p1-wrong", "at": 3200, "type": "press", "player": 1, "button": "secondary2" },
+    { "id": "p1-disconnect", "at": 3300, "type": "disconnect", "player": 1 },
+    { "id": "p1-reconnect", "at": 3500, "type": "reconnect", "player": 1 },
+    { "id": "p1-still-stunned", "at": 3799, "type": "press", "player": 1, "button": "secondary1" },
+    { "id": "p1-stun-over", "at": 3800, "type": "press", "player": 1, "button": "secondary1" },
+    { "id": "p1-redelivery", "at": 3900, "type": "redeliver", "player": 1, "pressId": "p1-correct" },
+    { "id": "p2-correct", "at": 4200, "type": "press", "player": 2, "button": "primary" },
+    { "id": "p2-late-wrong", "at": 32900, "type": "press", "player": 2, "button": "primary" },
+    { "id": "p1-last-point", "at": 32999, "type": "press", "player": 1, "button": "primary" },
+    { "id": "p1-too-late", "at": 33000, "type": "press", "player": 1, "button": "secondary1" }
+  ]
+}

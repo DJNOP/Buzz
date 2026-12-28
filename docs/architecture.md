@@ -68,6 +68,15 @@ inactive participants, and input during stun cannot score. The existing
 `RoomManager` down/up pairing rejects repeated physical downs before game rules
 run.
 
+The controller also numbers each input event with an optional `inputSequence`.
+`RoomManager` keeps the highest number seen per player and ignores events at or
+below it, so a redelivered packet cannot score or release a newer press.
+Malformed input and input from an unjoined or replaced socket never moves that
+number. The private join/reconnect session returns it as `lastInputSequence`, so
+a refreshed page continues above it. It is absent from host events and room
+snapshots and never affects timing. Clients that omit it keep the pairing check
+only. See [the reference run](signal-sprint-reference.md).
+
 Only host-role sockets may request `start`, `replay`, or `return_to_lobby` via a
 single typed game-action event. The request contains only the action; the server
 derives its room from the host socket. Full game state, including targets and

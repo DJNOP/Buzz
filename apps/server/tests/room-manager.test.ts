@@ -380,6 +380,98 @@ describe("RoomManager", () => {
     ).toBeNull();
   });
 
+  describe("input sequence", () => {
+    const press = (
+      phase: "down" | "up",
+      inputSequence?: number,
+      button = "primary",
+    ) => ({
+      button,
+      phase,
+      clientTimestamp: 100,
+      ...(inputSequence === undefined ? {} : { inputSequence }),
+    });
+
+    it("accepts a repeat of the same button but not the same event", () => {
+      const manager = createManager();
+      createRoom(manager);
+      joinRoom(manager, "controller-1", "Ada");
+      const send = (value: unknown) => manager.acceptInput("controller-1", value);
+
+      expect(send(press("down", 1))).not.toBeNull();
+      expect(send(press("up", 2))).not.toBeNull();
+      expect(send(press("down", 1))).toBeNull();
+      expect(send(press("up", 2))).toBeNull();
+      expect(send(press("down", 3))).not.toBeNull();
+      // A late release belongs to the earlier press and must not end this one.
+      expect(send(press("up", 2))).toBeNull();
+      expect(send(press("up", 4))).toMatchObject({
+        event: { phase: "up", validInputCount: 4 },
+      });
+    });
+
+    it("continues across reconnects without becoming public", () => {
+      const manager = createManager();
+      createRoom(manager);
+      const session = joinRoom(manager, "controller-old", "Ada");
+      expect(session.lastInputSequence).toBe(0);
+      const accepted = manager.acceptInput("controller-old", press("down", 1));
+      manager.handleDisconnect("controller-old");
+
+      const { result } = manager.reconnectController(
+        "controller-new",
+        session.reconnectionToken,
+      );
+      expect(result).toMatchObject({
+        ok: true,
+        session: { lastInputSequence: 1 },
+      });
+      expect(manager.acceptInput("controller-new", press("down", 1))).toBeNull();
+      expect(
+        manager.acceptInput("controller-new", press("down", 2)),
+      ).not.toBeNull();
+      expect(
+        JSON.stringify([accepted, manager.getRoomForHost("host-1")]),
+      ).not.toContain("nputSequence");
+    });
+
+    it("is not moved by malformed, unjoined, replaced, or other players' input", () => {
+      const manager = createManager();
+      createRoom(manager);
+      const session = joinRoom(manager, "controller-old", "Ada");
+      joinRoom(manager, "controller-2", "Grace");
+      manager.reconnectController("controller-1", session.reconnectionToken);
+
+      expect(
+        manager.acceptInput("controller-1", press("down", 50, "red")),
+      ).toBeNull();
+      for (const invalid of [0, -1, 1.5, Number.MAX_VALUE, "2", null, undefined]) {
+        expect(
+          manager.acceptInput("controller-1", {
+            ...press("down"),
+            inputSequence: invalid,
+          }),
+        ).toBeNull();
+      }
+      expect(manager.acceptInput("unjoined", press("down", 50))).toBeNull();
+      expect(manager.acceptInput("controller-old", press("down", 50))).toBeNull();
+      expect(manager.acceptInput("controller-2", press("down", 50))).not.toBeNull();
+      expect(manager.acceptInput("controller-1", press("down", 1))).not.toBeNull();
+    });
+
+    it("keeps the down/up pairing contract for clients without a sequence", () => {
+      const manager = createManager();
+      createRoom(manager);
+      joinRoom(manager, "controller-1", "Ada");
+      const send = (value: unknown) => manager.acceptInput("controller-1", value);
+
+      expect(send(press("down"))).not.toBeNull();
+      expect(send(press("down"))).toBeNull();
+      expect(send(press("up"))).not.toBeNull();
+      expect(send(press("down"))).not.toBeNull();
+    });
+  });
+
   it("closes a room and invalidates sessions when its host disconnects", () => {
     const events: RoomManagerEvent[] = [];
     const manager = createManager();

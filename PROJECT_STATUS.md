@@ -48,6 +48,21 @@ competitive, and replayable.
 
 ## Current work
 
+**Candidate for [#5](https://github.com/DJNOP/Buzz/issues/5), 2026-12-28 (branch
+`codex/signal-sprint-replay`, base `0ef05a8`; pending Nicholas’s review).**
+Adds a repeatable 30-second Signal Sprint [reference run](docs/signal-sprint-replay.md),
+a [glossary](GLOSSARY.md), and a server guard against redelivered input. The
+reference first reproduced the defect (2 to 3 points) and now passes all seven
+checks. Independent runs yielded identical 40-entry traces and a final 3–1.
+Typecheck, all 112 tests, and the production build passed. The multiplayer smoke
+script also passed against built entry pages and Socket.IO on loopback with a
+synthetic discovery address. Physical phone, camera, and TV playtests are pending.
+
+Next: review the draft technical change. The physical playtest below remains the
+product gate.
+
+The paragraphs below are from the 2026-09-17 audit.
+
 No application implementation is currently required. This audit re-established
 the repository evidence and documentation.
 

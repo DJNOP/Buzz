@@ -39,6 +39,7 @@ interface PlayerRecord {
   validInputCount: number;
   latestInput: PublicPlayer["latestInput"];
   activeButtons: Set<ControllerButton>;
+  lastInputSequence: number;
 }
 
 interface RoomRecord {
@@ -256,6 +257,7 @@ export class RoomManager {
       validInputCount: 0,
       latestInput: null,
       activeButtons: new Set(),
+      lastInputSequence: 0,
     };
 
     room.players.set(number, player);
@@ -340,26 +342,35 @@ export class RoomManager {
       return null;
     }
 
-    if (value.phase === "down") {
-      if (player.activeButtons.has(value.button)) {
+    const { inputSequence, ...input } = value;
+    if (inputSequence !== undefined) {
+      // A repeated or late packet must neither score nor release a newer press.
+      if (inputSequence <= player.lastInputSequence) {
         return null;
       }
-      player.activeButtons.add(value.button);
+      player.lastInputSequence = inputSequence;
+    }
+
+    if (input.phase === "down") {
+      if (player.activeButtons.has(input.button)) {
+        return null;
+      }
+      player.activeButtons.add(input.button);
     } else {
-      if (!player.activeButtons.has(value.button)) {
+      if (!player.activeButtons.has(input.button)) {
         return null;
       }
-      player.activeButtons.delete(value.button);
+      player.activeButtons.delete(input.button);
     }
 
     const serverReceivedAt = this.now();
     player.validInputCount += 1;
-    player.latestInput = { ...value, serverReceivedAt };
+    player.latestInput = { ...input, serverReceivedAt };
 
     return {
       hostSocketId: room.hostSocketId,
       event: {
-        ...value,
+        ...input,
         roomCode: room.code,
         playerId: player.id,
         playerNumber: player.number,
@@ -533,6 +544,7 @@ export class RoomManager {
       roomCode: room.code,
       player: this.toPublicPlayer(player),
       reconnectionToken: player.reconnectionToken,
+      lastInputSequence: player.lastInputSequence,
     };
   }
 
