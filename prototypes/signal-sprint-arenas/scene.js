@@ -216,10 +216,10 @@ void main(){vec3 d=normalize(uZ+uX*u.x*uTan*16./9.+uY*u.y*uTan);float az=d.x/-d.
         for (let i = 0; i < 20; i++) { const v = 1.5 + 1.6 * rnd(i, r.n), sp = [(rnd(i, 3) - 0.5) * 1.5, 0.5 + 1.9 * rnd(i, 4), (rnd(i, 5) - 0.3) * 1.3], at = q => add(add(o, mul(dir, v * q)), [sp[0] * q, sp[1] * q - 5.2 * q * q, sp[2] * q]), p = at(a), q = at(a + 0.035); if (p[1] < 0.03) continue; out.push({ p, q, r: 0.03 + 0.03 * rnd(i, 6), c: [0.86, 0.97, 0.95], a: 0.9 * (1 - ss(0.3, 0.55, a)), over: 0.75 }); }
         for (let i = 0; i < 4; i++) { const c = add(o, mul(dir, 0.35 + 0.28 * i)); out.push({ p: c, q: add(c, [0.02, 0.02, 0]), r: 0.22 + 1.1 * a + 0.07 * i, c: [0.72, 0.85, 0.85], a: 0.34 * ss(0, 0.05, a) * (1 - ss(0.14, 0.42, a)), over: 0.5 }); } }
     }
-    function softB(s, out) { // ét lysbånd: når frem ved rigtigt, dør på dækket ved forkert
+    function softB(s, out) { // ét lysbånd: når frem ved rigtigt, dør på dækket ved forkert. Smalt ved spejlet, for det kraftige lys får et skær i billedet, som ellers bleger den næste lås ved siden af
       for (const r of s.list) { if (!r.present) continue; const c = r.face.c;
         const on = r.hit < 0.5 ? ss(0.05, 0.09, r.hit) * (1 - ss(0.28, 0.46, r.hit)) : 0;
-        if (on > 0) { const g = ss(0.05, 0.12, r.hit), e = mix3(c, add(r.goal, [0, 0, 0.12]), g); out.push({ p: c, q: e, r: 0.2, r2: 0.3, c: [1.5, 1.02, 0.45], a: 0.18 * on }, { p: c, q: e, r: 0.07, r2: 0.1, c: [1.7, 1.4, 0.85], a: 0.75 * on }, { p: c, q: add(c, [0, 0.01, 0]), r: 0.36, c: [1.6, 1.15, 0.55], a: 0.4 * on }); if (g > 0.9) out.push({ p: r.goal, q: add(r.goal, [0, 0.01, 0.01]), r: 1.15, c: [1.5, 1.0, 0.4], a: 0.26 * on }); }
+        if (on > 0) { const g = ss(0.05, 0.12, r.hit), e = mix3(c, add(r.goal, [0, 0, 0.12]), g); out.push({ p: c, q: e, r: 0.05, r2: 0.3, c: [1.5, 1.02, 0.45], a: 0.18 * on }, { p: c, q: e, r: 0.025, r2: 0.1, c: [1.7, 1.4, 0.85], a: 0.75 * on }, { p: c, q: add(c, [0, 0.01, 0]), r: 0.2, c: [1.6, 1.15, 0.55], a: 0.4 * on }); if (g > 0.9) out.push({ p: r.goal, q: add(r.goal, [0, 0.01, 0.01]), r: 1.15, c: [1.5, 1.0, 0.4], a: 0.26 * on }); }
         const no = r.miss < 0.45 ? ss(0.04, 0.08, r.miss) * (1 - ss(0.2, 0.42, r.miss)) : 0;
         if (no > 0) { const [wx, wy] = SPOT[r.act] || [0, 0], e = [c[0] + 0.35 + 0.75 * wx, Math.max(0.1, c[1] + 0.3 + 0.95 * wy), c[2] + 0.5]; out.push({ p: c, q: e, r: 0.1, r2: 0.26, c: [1.4, 0.55, 0.32], a: 0.75 * no }, { p: add(e, [-0.2, 0, 0]), q: add(e, [0.2, 0, 0.05]), r: 0.13, c: [1.5, 0.6, 0.36], a: 0.8 * no }); } }
     }

@@ -52,7 +52,7 @@ const aim = page => page.evaluate(HUE => {
     await p.keyboard.press('Space'); await p.waitForFunction(() => signalArenas.state().playing && signalArenas.state().time < 5); ok('fra fil: A/B på samme tidspunkt med samme point, start, pause, forfra, ren 16:9-visning; lyd er slået fra, til man vælger den'); await p.context().close();
   }
   if (all || cue) { // signalet er farven på den fysiske lås, ikke noget oven på billedet
-    const p = await open(1920, 1080, FILE); await p.evaluate(() => document.body.classList.add('capture')); await aim(p);
+    let p; for (const [width, height] of [[1920, 1080], [1280, 720]]) { await p?.context().close(); p = await open(width, height, FILE); await p.evaluate(() => document.body.classList.add('capture')); await aim(p); // samme runde i begge størrelser: skæret om kraftigt lys fylder ikke lige meget
     assert.equal(await p.locator('.sign').count(), 0); assert.equal(await p.locator('#hud').isVisible(), false); assert.doesNotMatch(await p.locator('#hud').textContent(), /Action|Red|Blue|Yellow|Green/);
     for (const v of ['A', 'B']) {
       const rows = await p.evaluate(v => { const out = []; for (let t = 3.2; t < 33; t += 0.15) { const { game } = signalArenas.seek(t, v); out.push({ t, game, seen: colours(v), solid: solid(v, t) }); } return out; }, v), stat = {}, idle = Object.fromEntries(B.map(b => [b, []]));
@@ -60,9 +60,9 @@ const aim = page => page.evaluate(HUE => {
         assert.equal(solid.locks, 20); assert.equal(solid.extra, 0); assert.equal(solid.parts, v === 'A' ? 56 : 72, 'løse mærker ved låsene'); assert.equal(solid.lit.length, want.length, `${v} ${t}: tændte låse`); assert.equal(solid.glow, want.length); want.forEach((w, k) => assert.ok(Math.hypot(...w.map((x, n) => x - solid.lit[k][n])) < 0.2, `${v} ${t}: forkert lås lyser`));
         game.players.forEach((q, i) => B.forEach(b => { if (ready[i] && q.target === b) (stat[i + b] ||= []).push(seen[i][b]); else idle[b].push(seen[i][b]); })); }
       assert.equal(Object.keys(stat).length, 20, 'alle fem farver hos alle fire'); const share = Object.entries(stat).map(([k, l]) => [k, l.filter(x => x > 0.25).length / l.length]).sort((a, b) => a[1] - b[1]), dark = B.map(b => [b, idle[b].filter(x => x > 0.25).length, idle[b].length]);
-      console.log(`     ${v}: målets farve ses på låsen; mindst ${(share[0][1] * 100).toFixed(0)} % af tiden (robot ${+share[0][0][0] + 1}, ${share[0][0].slice(1)}); låse uden signal har farven i ${dark.map(([b, n, of]) => `${NAME[b]} ${n}/${of}`).join(', ')}`); assert.ok(share[0][1] >= 0.6);
-      for (const [b, n, of] of dark) { assert.ok(of > 0, `${v} ${b}: ingen slukkede låse målt`); assert.ok(n / of < 0.05, `${v} ${b}: slukket lås ligner tændt i ${n}/${of}`); } await shot(p, 'signal-' + v);
-    }
+      console.log(`     ${v} ${height}p: målets farve ses på låsen; mindst ${(share[0][1] * 100).toFixed(0)} % af tiden (robot ${+share[0][0][0] + 1}, ${share[0][0].slice(1)}); låse uden signal har farven i ${dark.map(([b, n, of]) => `${NAME[b]} ${n}/${of}`).join(', ')}`); assert.ok(share[0][1] >= 0.95, `${v} ${height}p: målets farve forsvinder på låsen`);
+      for (const [b, n, of] of dark) { assert.ok(of > 0, `${v} ${b}: ingen slukkede låse målt`); assert.ok(n / of < 0.05, `${v} ${b}: slukket lås ligner tændt i ${n}/${of}`); } await shot(p, `signal-${v}-${height}p`);
+    } }
     const wave = await p.evaluate(async () => { const out = []; for (const v of ['A', 'B']) for (const kind of ['correct', 'wrong']) { const c = new OfflineAudioContext(1, 48000, 48000); signalArenas.strike(c, 0.5, { kind, player: 1 }, v); const d = (await c.startRendering()).getChannelData(0), top = (a, b) => d.slice(a, b).reduce((m, x) => Math.max(m, Math.abs(x)), 0); out.push([top(0, 23990), top(24000, 40000)]); } return out; });
     wave.forEach(([before, after]) => assert.ok(before < 1e-4 && after > 0.02, `lyd ${before} ${after}`));
     ok('kun målets egen lås lyser i telefonens farve, alle fem farver hos alle fire robotter; ingen lys ved pause; intet skilt eller mærke, og optagelsen er uden tal og navne; lyden starter præcis ved det angivne tidspunkt i en offline-kontekst'); await p.context().close(); }
