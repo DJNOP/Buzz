@@ -1,0 +1,27 @@
+# Glossary
+
+Shared vocabulary for Buzz. Mechanics live in [architecture](docs/architecture.md).
+
+- **Local press** — a player touching a control. The phone may show it and
+  vibrate at once. It says nothing about points.
+- **Input event** — one `down` or `up` sent by a controller. A press is one of each.
+- **Accepted input** — an input event the server has tied to a connected player
+  and found valid, new, and correctly paired. It may still have no game effect,
+  for example during a stun.
+- **Scored point** — a `down` that the game rules matched to the player's target.
+  Only the server awards points.
+- **Mistake** — a `down` on any other button while the player may act. It starts a stun.
+- **Stun** — 600 ms in which the player's presses have no game effect. It ends
+  exactly at `stunnedUntil`; a press at that instant counts.
+- **Reconnect** — the same player returning on a new connection within the grace
+  period, with score, target, and any stun kept.
+- **Redelivery** — the same input event arriving again. A second press of the
+  same button is a new input event, not a redelivery.
+- **Input sequence** — the number a controller gives each input event so the
+  server can recognise redelivery. It is not a time and never affects timing.
+- **Reference timeline** — the synthetic list of actions in
+  `apps/server/tests/fixtures/signal-sprint-reference.json`.
+- **Reference trace** — the ordered public result of running that timeline in
+  virtual time. Identical on every run.
+- **Replay** — the player-facing **Play again** action, which starts a new round.
+  Running the reference timeline is never called a replay.

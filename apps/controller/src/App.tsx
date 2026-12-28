@@ -27,7 +27,11 @@ import {
   SECONDARY_BUTTONS,
   type ButtonPresentation,
 } from "./button-presentation";
-import { createInputTracker, type InputTracker } from "./input";
+import {
+  createInputSequence,
+  createInputTracker,
+  type InputTracker,
+} from "./input";
 import {
   clearStoredSession,
   readStoredSession,
@@ -168,6 +172,7 @@ export const App = () => {
   );
   const sessionRef = useRef<ControllerSession | undefined>(undefined);
   const trackerRef = useRef<InputTracker | null>(null);
+  const [inputSequence] = useState(createInputSequence);
 
   if (!trackerRef.current) {
     trackerRef.current = createInputTracker(
@@ -179,6 +184,7 @@ export const App = () => {
           button,
           phase,
           clientTimestamp: Date.now(),
+          inputSequence: inputSequence.next(),
         });
         if (phase === "down" && typeof navigator.vibrate === "function") {
           navigator.vibrate(16);
@@ -220,6 +226,7 @@ export const App = () => {
           }
           setIsRecovering(false);
           if (result.ok) {
+            inputSequence.resumeFrom(result.session.lastInputSequence);
             sessionRef.current = result.session;
             setSession(result.session);
             setJoinError("");
@@ -319,7 +326,7 @@ export const App = () => {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       controllerSocket.disconnect();
     };
-  }, [initialRoomQuery, tracker]);
+  }, [initialRoomQuery, inputSequence, tracker]);
 
   const joinRoom = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -337,6 +344,7 @@ export const App = () => {
       (result) => {
         setIsJoining(false);
         if (result.ok) {
+          inputSequence.resumeFrom(result.session.lastInputSequence);
           sessionRef.current = result.session;
           setSession(result.session);
           setConnectionMessage("Connected — controller ready");

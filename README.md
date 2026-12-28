@@ -86,7 +86,7 @@ npm.cmd run build
 ```
 
 No formatter or linter is included. The current quality gates are strict
-TypeScript compilation, 98 Vitest unit/integration tests, production builds,
+TypeScript compilation, 112 Vitest unit/integration tests, production builds,
 source-safety checks, browser QA, and the smoke scenario.
 
 GitHub Actions (`.github/workflows/ci.yml`, job `validate`, Node 24) runs `npm ci`, the shared build, `npm run typecheck`, `npm test`, and `npm run build` on pull requests and pushes to `main`. CI covers only these automated gates; the smoke scenario, browser QA, and physical playtests remain manual.
@@ -151,6 +151,19 @@ paired controls, two-room isolation, and reconnection. It then starts Signal
 Sprint with two controllers, enforces a wrong-input stun, rejects input during
 the stun, reaches the 15-point win condition, replays without reconnecting,
 keeps a second game room isolated, and verifies host-triggered cleanup.
+
+## Signal Sprint reference run
+
+Run one synthetic 30-second round in virtual time, without starting the app:
+
+```powershell
+npm.cmd run build --workspace @party-game/shared
+node --import tsx apps/server/tests/signal-sprint-reference.ts
+```
+
+It prints every public game state in order and is identical on each run. See
+[the reference](docs/signal-sprint-replay.md) for the timeline, expected
+results, and timing measurements.
 
 ## Play Signal Sprint
 
@@ -288,6 +301,8 @@ design skill is implied for every edit. Stop when the agreed outcome is delivere
 - [Project status](PROJECT_STATUS.md) — current phase, completed milestones, next step, and known issues.
 - [Product](docs/product.md) — product vision, experience principles, MVP boundaries, and originality requirements.
 - [Architecture](docs/architecture.md) — authority, address discovery, QR construction, reconnection, and protocol behaviour.
+- [Glossary](GLOSSARY.md) — shared terms for input, scoring, and reference runs.
+- [Signal Sprint reference](docs/signal-sprint-replay.md) — repeatable round, redelivery guarantee, and timing.
 - [Roadmap](docs/roadmap.md) — ordered, evidence-driven milestones.
 - [Decisions](docs/decisions.md) — accepted constraints and provisional technical decisions.
 - [Open questions](docs/open-questions.md) — unresolved product, platform, accessibility, and production choices.

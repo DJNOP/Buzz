@@ -41,9 +41,12 @@ export interface ControllerInputPayload {
   button: ControllerButton;
   phase: ButtonPhase;
   clientTimestamp: number;
+  /** Increases with every event a player sends. Omitted by older clients. */
+  inputSequence?: number;
 }
 
-export interface PlayerInputDiagnostic extends ControllerInputPayload {
+export interface PlayerInputDiagnostic
+  extends Omit<ControllerInputPayload, "inputSequence"> {
   serverReceivedAt: number;
 }
 
@@ -66,6 +69,8 @@ export interface ControllerSession {
   roomCode: string;
   player: PublicPlayer;
   reconnectionToken: string;
+  /** Highest input sequence the server has seen; the controller continues above it. */
+  lastInputSequence: number;
 }
 
 export interface HostPlayerInputEvent extends PlayerInputDiagnostic {
@@ -345,9 +350,14 @@ export const isButtonPhase = (value: unknown): value is ButtonPhase =>
 export const isControllerInputPayload = (
   value: unknown,
 ): value is ControllerInputPayload => {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const { inputSequence, ...input } = value;
   if (
-    !isRecord(value) ||
-    !hasExactKeys(value, ["button", "phase", "clientTimestamp"])
+    !hasExactKeys(input, ["button", "phase", "clientTimestamp"]) ||
+    ("inputSequence" in value &&
+      !(Number.isSafeInteger(inputSequence) && Number(inputSequence) > 0))
   ) {
     return false;
   }

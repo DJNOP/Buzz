@@ -1,5 +1,25 @@
 import { describe, expect, it, vi } from "vitest";
-import { createInputTracker, type LogicalButtonEvent } from "./input";
+import {
+  createInputSequence,
+  createInputTracker,
+  type LogicalButtonEvent,
+} from "./input";
+
+describe("controller input sequence", () => {
+  it("continues after the server's last seen event following a page refresh", () => {
+    const sequence = createInputSequence();
+    sequence.resumeFrom(8);
+    expect([sequence.next(), sequence.next()]).toEqual([9, 10]);
+  });
+
+  it("never reuses a number when the server's answer is older than local input", () => {
+    const sequence = createInputSequence();
+    sequence.next();
+    sequence.next();
+    sequence.resumeFrom(1);
+    expect(sequence.next()).toBe(3);
+  });
+});
 
 describe("controller input tracker", () => {
   it("produces one logical down and up for pointer interaction", () => {

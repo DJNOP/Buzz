@@ -276,6 +276,51 @@ describe("multiplayer Socket.IO transport", () => {
     expect(hostTwoListener).not.toHaveBeenCalled();
   });
 
+  it("ignores a redelivered packet after reconnect and keeps its sequence private", async () => {
+    const server = await startServer();
+    const host = await connectClient(server.url, CONNECTION_ROLES.host);
+    const original = await connectClient(server.url, CONNECTION_ROLES.controller);
+    const room = await createRoom(host);
+    if (!room.ok) {
+      throw new Error(room.error.message);
+    }
+    const session = expectJoined(
+      await joinRoom(original, room.room.code, "Player 1"),
+    );
+    const events: HostPlayerInputEvent[] = [];
+    host.on(HOST_PLAYER_INPUT_EVENT, (event) => events.push(event));
+    const down = {
+      button: "primary",
+      phase: "down",
+      clientTimestamp: 1,
+      inputSequence: 1,
+    } as const;
+    const firstInput = waitForEvent(host, HOST_PLAYER_INPUT_EVENT);
+    original.emit(CONTROLLER_INPUT_EVENT, down);
+    await firstInput;
+    original.disconnect();
+
+    const restored = await connectClient(server.url, CONNECTION_ROLES.controller);
+    await expect(
+      reconnect(restored, session.reconnectionToken),
+    ).resolves.toMatchObject({ ok: true, session: { lastInputSequence: 1 } });
+    const freshInput = waitForEvent<HostPlayerInputEvent>(
+      host,
+      HOST_PLAYER_INPUT_EVENT,
+      (event) => event.clientTimestamp === 2,
+    );
+    restored.emit(CONTROLLER_INPUT_EVENT, down);
+    restored.emit(CONTROLLER_INPUT_EVENT, {
+      ...down,
+      clientTimestamp: 2,
+      inputSequence: 2,
+    });
+    await freshInput;
+
+    expect(events.map((event) => event.clientTimestamp)).toEqual([1, 2]);
+    expect(JSON.stringify(events)).not.toContain("inputSequence");
+  });
+
   it("rejects malformed input plus unjoined and host impersonation", async () => {
     const server = await startServer();
     const host = await connectClient(server.url, CONNECTION_ROLES.host);
