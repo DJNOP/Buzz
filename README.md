@@ -9,6 +9,7 @@ The product is intended to be family-friendly and still entertaining for adults 
 ## Start here
 
 - [Current goal, verified version, and next step](PROJECT_STATUS.md)
+- [Find a phone or TV control in the action map](#action-map).
 - [Start the standard game](#start-buzz) or [run the physical playtest](#manual-signal-sprint-playtest).
 - [Check Signal Sprint rules](docs/signal-sprint-replay.md#source-and-focused-check) or [check the arena preview](prototypes/signal-sprint-arenas/README.md#kilde-og-test).
 
@@ -192,6 +193,19 @@ results, and timing measurements.
 7. Select **Play again** to capture the currently connected roster for another
    round, or **Return to lobby** to show the QR and room code again. Neither
    action recreates the room or requires controllers to rejoin.
+
+## Action map
+
+Use the screen and state to identify the control. The arena preview has its
+own [controls](prototypes/signal-sprint-arenas/README.md).
+
+| Screen, device and state | Visible action or label | Source and stable name | Check |
+| --- | --- | --- | --- |
+| Phone controller, Round active | **A Action** | [button-presentation.ts](apps/controller/src/button-presentation.ts) `PRIMARY_BUTTON` → [App.tsx](apps/controller/src/App.tsx) `ControlButton` emits `controller:input` for `primary` | [button-presentation.test.ts](apps/controller/src/button-presentation.test.ts) checks identifiers and layout order. [input.test.ts](apps/controller/src/input.test.ts) checks one logical down and up for a tap. |
+| Standard TV host, lobby with a connected controller | **Start Signal Sprint** | [App.tsx](apps/host/src/App.tsx) `controlGame("start")` sends `host:game-action` | [server.test.ts](apps/server/tests/server.test.ts) checks countdown and refuses an empty room. Rendered label coverage is missing. |
+| Standard TV host, results | **Play again** | [SignalSprintResults.tsx](apps/host/src/SignalSprintResults.tsx) `onReplay` → [App.tsx](apps/host/src/App.tsx) `controlGame("replay")` | [SignalSprintResults.test.tsx](apps/host/src/SignalSprintResults.test.tsx) checks the label. [server.test.ts](apps/server/tests/server.test.ts) checks the new round, reset points and retained players. |
+| Standard TV host, lobby waiting for start | **Starting...** | [App.tsx](apps/host/src/App.tsx) `pendingAction === "start"` | Rendered waiting-label coverage is missing. |
+| Standard TV host, results waiting for replay | **Starting...** | [SignalSprintResults.tsx](apps/host/src/SignalSprintResults.tsx) `pendingReplay` | Rendered waiting-label coverage is missing. |
 
 ## Manual QR acceptance test
 
