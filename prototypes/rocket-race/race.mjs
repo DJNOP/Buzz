@@ -3,23 +3,28 @@
 
 export const RULES = Object.freeze({
   tank: 40,
-  seatMs: 400,                                  // before this the hose is not locked on
+  seatMs: 300,                                  // before this the hose is not locked on
   burstMs: 350,                                 // time in red before the hose lets go by itself
   units: { tap: 0, cancel: 0, safe: 1, sweet: 3, top: 5, seven: 7, gap: -1, red: -2 },
   restMs: { tap: 450, cancel: 450, safe: 450, sweet: 450, top: 450, seven: 450, gap: 450, red: 900 },
 });
 const KINDS = ['tap', 'safe', 'gap', 'sweet', 'gap', 'top', 'gap', 'seven'];     // between the edges, each from its edge up to the next; red after the last
 
-const PAYS = new Set(['safe', 'sweet', 'top', 'seven']);
+const PAYS = ['safe', 'sweet', 'top', 'seven'];
 
 // ---- the deal: what one hold looks like. Drawn on the dial, timed by the server and aimed at in the replay from the same object.
-/** Where the needle is when the hose is seated, and how wide each field is at least. 1 is the whole turn. A card may give up to MORE on top. */
-export const DIAL = Object.freeze({ seat: 0.04, safe: 0.11, sweet: 0.10, top: 0.08, seven: 0.064 });
-export const MORE = Object.freeze({ safe: 0.026, sweet: 0.009, top: 0.008, seven: 0.006 });
+export const DIAL = Object.freeze({ seat: 0.04 });     // where the needle is when the hose is seated. 1 is the whole turn
+/** ms each field stays open at least, whatever the needle does: the time a finger has. The needle gets quicker, this does not get shorter. */
+export const FIELD = Object.freeze({ safe: 201, sweet: 182, top: 152, seven: 124 });
 export const ROUND_OF = 4;                      // so many pulls hold the same cards for everybody
-const PACES = [2500, 2700, 2950, 3200];         // ms for a whole turn
-const WAVES = [[0.5, 1], [0.5, -1], [1, 1], [1, -1]];                            // slow then quick, quick then slow, a rush in the middle, a pause in the middle
-const EASY = { pace: 1.2, wave: 0.15 }, FULL = { pace: 1, wave: 0.25 };          // the first four pulls are slower and more even
+const FIRST = 605, STEP = 84;                   // ms: the earliest first field, and from one card's first field to the next card's
+/** ms between two fields, after 1, 3 and 5: [at least, more for each card that began later, more for a whole hand that is a long one]. */
+const GAPS = [[115, 14, 28], [159, 25, 97], [145, 0, 0]];
+const PACES = [1690, 1820, 1955, 2090];         // ms for a whole turn, and as much more as the gaps of a long hand take
+/** How the needle's speed swells and falls: [turns of the swell, how much]. Quick then slow, a pause in the middle, late strain, an early rush. None makes a dearer field look wider than a cheaper one. */
+const WAVES = [[0.5, -0.16], [1, -0.12], [0.75, -0.14], [1.5, 0.12]];
+/** How much longer everything lasts, hand by hand: an easy opening, a quicker middle, and full speed from the ninth pull on. */
+const EASE = [1.2, 1.06, 1];
 
 /** 0..1 from whole numbers. The same numbers give the same answer in the server, the browser and the replay. */
 function roll(...keys) {
@@ -32,33 +37,25 @@ const shuffled = (list, ...keys) => list.map((v, i) => [roll(...keys, i), v]).so
 /**
  * Four cards make a hand: every speed and every wave once, and a 7 on two of them. In a hand every lane gets the same four
  * cards, each lane starting at another one, so luck is even after four pulls. seed: the round; slot: the lane's number in it.
+ *
+ * The first fields of the four cards start one STEP apart and drift further apart from gap to gap, and every gap is longer than
+ * the distance between two cards there. So the gaps of the four overlap like tiles, and no single time pays on all of them: whoever
+ * always lifts after the same time goes unpaid at least once in every hand. Each gap is also short or long for a whole hand, so a
+ * time that suited one hand does not suit the next, and a steady finger is no quicker than one that looks and takes only ones.
  */
 export function dealFor(seed, slot, attempt) {
   const hand = Math.floor(attempt / ROUND_OF);
-  return handOf(seed, hand)[shuffled([0, 1, 2, 3], seed, hand, 1)[(attempt + slot) % ROUND_OF]];
+  return cardOf(seed, hand, shuffled([0, 1, 2, 3], seed, hand, 3)[(attempt + slot) % ROUND_OF]);
 }
-/** The hand is mixed again until no single time in it pays on all four cards. So whoever always lifts after the same time goes unpaid at least once in every hand. */
-function handOf(seed, hand) {
-  const key = `${seed} ${hand}`;
-  for (let mix = 0; !hands.has(key); mix += 1) {
-    const four = [0, 1, 2, 3].map((card) => cardOf(seed, hand, card, mix)); if (steady(four)) continue;
-    if (hands.size > 99) hands.clear();
-    hands.set(key, four);
-  }
-  return hands.get(key);
+function cardOf(seed, hand, card) {
+  const ease = EASE[Math.min(hand, EASE.length - 1)], own = (i) => roll(seed, hand, card, 10 + i), shared = (i) => roll(seed, hand, 20 + i);      // shared: the same for all four
+  const long = (i) => { const r = shared(1 + i); return r < 0.5 ? r / 4 : 0.75 + r / 4; };      // 0..1, and never in the middle
+  const seven = shuffled([true, true, false, false], seed, hand, 63)[card], [turns, wave] = shuffled(WAVES, seed, hand, 2)[card];
+  const edges = []; let ms = FIRST + ease * (STEP * (card + shared(0)) + 5 * own(0));
+  PAYS.slice(0, seven ? 4 : 3).forEach((kind, i) => { const end = ms + ease * (FIELD[kind] + 5 * own(1 + i)); edges.push(Math.round(ms), Math.round(end)); const [least, drift, more] = GAPS[i] ?? GAPS[2]; ms = end + ease * (least + drift * card + more * long(i)); });
+  const deal = { seven, pace: ease * GAPS.reduce((sum, [, , more], i) => sum + more * long(i), PACES[card]), turns, wave, edges };
+  return { ...deal, marks: edges.map((at) => needleOf(at, deal)) };
 }
-const hands = new Map();                         // only to save time: the replay asks for the same few hands in every frame
-function cardOf(seed, hand, card, mix) {
-  const ease = hand ? FULL : EASY, r = (i) => roll(seed, hand, card, 10 + i, mix), wide = (kind, i) => DIAL[kind] + MORE[kind] * r(i);
-  const seven = shuffled([true, true, false, false], seed, hand, 3, mix)[card];
-  const pace = shuffled(PACES, seed, hand, 2, mix)[card] * ease.pace, [turns, way] = WAVES[card];
-  const marks = []; let v = 0.17 + 0.09 * r(0);
-  for (const [w, gap] of [[wide('safe', 4), 0.07 + 0.03 * r(1)], [wide('sweet', 5), 0.07 + 0.03 * r(2)], [wide('top', 6), 0.045 + 0.02 * r(3)], ...(seven ? [[wide('seven', 7), 0]] : [])]) { marks.push(v, v + w); v += w + gap; }
-  const deal = { seven, pace, turns, wave: way * ease.wave, marks };
-  return { ...deal, edges: marks.map((m) => Math.round(msAt(deal, m))) };
-}
-/** Is there one time that ends in a field on every one of these deals? If there is, it is also so at the ms where one of the fields begins. */
-const steady = (deals) => deals.some((d) => d.edges.some((ms, i) => i % 2 === 0 && deals.every((other) => PAYS.has(zoneAt(ms, other)))));
 /** The one timeline: ms into the hold when the needle stands at `v`. Its speed swells and falls evenly, and never stops. */
 const msAt = ({ pace, turns, wave }, v) => {
   const x = v - DIAL.seat, w = (2 * Math.PI * turns) / (1 - DIAL.seat);
@@ -153,7 +150,10 @@ export function needleAt(heldMs, deal) {
   const red = redAt(deal), last = deal.marks.at(-1);
   if (heldMs <= RULES.seatMs) return DIAL.seat * Math.max(0, heldMs / RULES.seatMs);
   if (heldMs >= red) return last + (1 - last) * Math.min(1, (heldMs - red) / RULES.burstMs);
-  let low = DIAL.seat, high = last;
+  return needleOf(heldMs, deal);
+}
+function needleOf(heldMs, deal) {
+  let low = DIAL.seat, high = 1;
   for (let i = 0; i < 22; i += 1) { const v = (low + high) / 2; if (msAt(deal, v) < heldMs) low = v; else high = v; }
   return high;
 }

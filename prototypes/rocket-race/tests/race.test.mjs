@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DIAL, MORE, ROUND_OF, RULES, burstAt, createRace, dealFor, input, middleOf, needleAt, redAt, tick, untouched, zoneAt } from '../race.mjs';
+import { DIAL, FIELD, ROUND_OF, RULES, burstAt, createRace, dealFor, input, middleOf, needleAt, redAt, tick, untouched, zoneAt } from '../race.mjs';
 
-const SEED = 7;                  // the first lane gets a 7 in its first hold and none in its second
+const SEED = 4;                  // the first lane gets a 7 in its first hold and none in its second
 const FIRST = dealFor(SEED, 0, 0), E = FIRST.edges, RED = redAt(FIRST), GAP = Math.round((E[1] + E[2]) / 2);
 const PAYS = ['safe', 'sweet', 'top', 'seven'];
 
@@ -84,7 +84,7 @@ test('no rhythm pays: a finger that always lifts after the same time never does 
   assert.equal(rate(all, 600, ['tap', ...PAYS]), 1); assert.equal(rate(all, 600, PAYS), 0, '600 ms used to be a sure 1');
   let most = 0; for (let ms = 400; ms < 4000; ms += 10) { most = Math.max(most, rate(all, ms, ['safe'])); assert.ok(rate(all, ms, PAYS) < 0.72, `${ms}`); }
   assert.ok(most < 0.62, `a blind 1: ${most}`);
-  const start = all.filter((d) => d.n === 0).map((d) => d.edges[0]); assert.ok(Math.max(...start) - Math.min(...start) > 450, 'the first field of the first hold moves too');
+  const start = all.filter((d) => d.n === 0).map((d) => d.edges[0]); assert.ok(Math.max(...start) - Math.min(...start) > 400, 'the first field of the first hold moves too');
   // a steady finger loses to one that looks, over a whole round
   const blind = (ms) => { let sum = 0; for (const d of all) sum += RULES.units[zoneAt(ms, d)]; return sum / all.length; }, looks = all.reduce((n, d) => n + RULES.units[zoneAt(middleOf(d, 'top'), d)], 0) / all.length;
   for (let ms = 500; ms < 4000; ms += 50) assert.ok(blind(ms) < 0.55 * looks, `${ms}: ${blind(ms)} against ${looks}`);
@@ -97,8 +97,8 @@ test('no single time pays on all four cards of a hand, in any round, so a fixed 
   for (let seed = 0; seed < 2048; seed += 1) for (let hand = 0; hand < 4; hand += 1) assert.deepEqual(common([0, 1, 2, 3].map((i) => dealFor(seed, 0, hand * ROUND_OF + i))), [], `round ${seed}, hand ${hand}`);
   for (let i = 0; i < 300; i += 1) assert.deepEqual(common([4, 5, 6, 7].map((n) => dealFor(2 ** 31 - 1 - i * 6_700_417, i % 4, n))), [], 'and in the large numbers the server draws');
   assert.ok(common([0, 1].map((n) => dealFor(0, 0, n))).length > 0, 'control: two cards do have such times');
-  // two rounds that such a finger once won without ever looking, played with real presses
-  for (const [seed, ms] of [[137, 1930], [23, 1803]]) {
+  // and played with real presses, for every such finger that could pay at all
+  for (const seed of [137, 23]) for (let ms = 610; ms < 2700; ms += 23) {
     let state = createRace(['a', 'b'], seed), seq = 0, at = 0; const kinds = [];
     for (let n = 0; n < 12 && !state.winner; n += 1) {
       state = input(state, { type: 'down', player: 'a', seq: seq++, at }).state; state = input(state, { type: 'up', player: 'a', seq: seq++, at: at + ms }).state;
@@ -107,6 +107,51 @@ test('no single time pays on all four cards of a hand, in any round, so a fixed 
     for (const from of [0, 4, 8]) assert.ok(kinds.slice(from, from + 4).some((k) => !PAYS.includes(k)), `round ${seed}, ${ms} ms: ${kinds}`);
     assert.equal(state.winner, null, `round ${seed}`);
   }
+});
+
+/** One lane of a real race for four, pressed again the moment each rest is over. aim(deal, nr): ms to hold. Returns every outcome, and when its tank was full. */
+function play(seed, slot, holds, aim) {
+  const players = ['a', 'b', 'c', 'd'], player = players[slot], outcomes = []; let state = createRace(players, seed), seq = 0, at = 0;
+  while (outcomes.length < holds && !state.winner) {
+    const ms = aim(state.lanes[player].deal, outcomes.length);
+    state = input(state, { type: 'down', player, seq: seq++, at }).state; state = input(state, { type: 'up', player, seq: seq++, at: at + ms }).state;
+    outcomes.push(state.lanes[player].outcome); at = state.lanes[player].restUntil;
+  }
+  return { outcomes, full: state.winner ? outcomes.at(-1).at : Infinity };
+}
+
+test('round 356601: where the small differences between four cards all add up, one time still does not pay on all of them', () => {
+  for (let ms = 1700; ms <= 1760; ms += 1) {
+    const kinds = play(356_601, 0, 12, (deal, n) => (n < 8 ? middleOf(deal, 'safe') : ms)).outcomes.map((o) => o.kind);
+    assert.deepEqual(kinds.slice(0, 8), Array(8).fill('safe')); assert.equal(kinds.length, 12);
+    assert.ok(kinds.slice(8).some((k) => !PAYS.includes(k)), `${ms} ms: ${kinds.slice(8)}`);
+  }
+  assert.deepEqual(common([8, 9, 10, 11].map((n) => dealFor(356_601, 0, n))), []);
+  // every gap is longer than the way from one card to the next there, so the gaps reach into each other: with the sum of all small differences to spare
+  for (const seed of [356_601, ...Array.from({ length: 1500 }, (_, i) => i * 7919)]) for (const hand of [0, 1, 2]) {
+    const four = [0, 1, 2, 3].map((n) => dealFor(seed, 0, hand * ROUND_OF + n)).sort((a, b) => a.edges[0] - b.edges[0]);
+    for (const end of [1, 3, 5]) four.slice(0, 3).forEach((d, i) => { if (d.edges.length > end + 1) assert.ok(four[i + 1].edges[end] < d.edges[end + 1], `round ${seed}, hand ${hand}, after field ${(end + 1) / 2}`); });
+  }
+});
+
+test('looking pays better than any steady rhythm: the best fixed time of all, over whole rounds, is no quicker than careful ones and wins fewer of them', () => {
+  const rounds = Array.from({ length: 256 }, (_, i) => Array.from({ length: 64 }, (_, n) => dealFor(i * 7919, i % 4, n)));
+  /** ms to a full tank, lifting after aim(deal) every time. It always presses again the moment the rest is over. A tap keeps the card, so the same time is a tap for ever. */
+  const fill = (deals, aim) => { let fuel = 0, ms = 0; for (const d of deals) { const held = Math.min(aim(d), redAt(d) + RULES.burstMs), kind = zoneAt(held, d); if (kind === 'tap') return Infinity; ms += held; fuel = Math.max(0, fuel + RULES.units[kind]); if (fuel >= RULES.tank) return ms; ms += RULES.restMs[kind]; } return Infinity; };
+  // the sum above against real presses: the same time to the ms, also for a finger that gets stuck on a card
+  assert.deepEqual(play(7919, 1, 2, () => 890).outcomes.map((o) => o.kind), ['tap', 'tap']);
+  for (const [seed, slot, ms] of [[7919, 1, 890], [7919, 1, 1110], [0, 0, 1110], [15_838, 2, 1380], [23_757, 3, 1480], [31_676, 0, 1750]]) {
+    assert.equal(fill(Array.from({ length: 64 }, (_, n) => dealFor(seed, slot, n)), () => ms), play(seed, slot, 64, () => ms).full, `round ${seed}, lane ${slot}, ${ms} ms`);
+  }
+  const mean = (list) => list.reduce((a, b) => a + b) / list.length, ones = rounds.map((r) => fill(r, (d) => middleOf(d, 'safe'))), eyes = rounds.map((r) => fill(r, (d) => middleOf(d, d.seven ? 'seven' : 'top')));
+  let best = { ms: 0, mean: Infinity, wins: 0 }, most = 0;
+  for (let ms = 610; ms < 2700; ms += 10) { const blind = rounds.map((r) => Math.min(150_000, fill(r, () => ms))), wins = blind.filter((t, i) => t < ones[i]).length / rounds.length; most = Math.max(most, wins); if (mean(blind) < best.mean) best = { ms, mean: mean(blind), wins }; }
+  assert.ok(best.mean > mean(ones) && most < 0.5, `${JSON.stringify(best)}, at most ${most}, ones ${mean(ones)}`);
+  assert.ok(mean(eyes) < 0.4 * best.mean, `${mean(eyes)}`);
+  // Control: the same finger when every hand is the first hand over again. Then a rhythm that suits it pays all the way.
+  const same = rounds.map((r) => r.map((_, n) => r[n % ROUND_OF])); let easy = 0;
+  same.forEach((r, i) => { for (let ms = 850; ms < 2200; ms += 50) if (fill(r, () => ms) < ones[i]) { easy += 1; break; } });
+  assert.ok(easy / rounds.length > 0.8, `${easy / rounds.length}`);
 });
 
 test('a hand is the same whoever asks first and however often', () => {
@@ -125,19 +170,20 @@ test('the countdown shows the very deals that will be played, and nobody at them
   assert.notDeepEqual(createRace(['p1'], 63).lanes.p1.deal.marks, createRace(['p1'], 0).lanes.p1.deal.marks, 'control: round 0 is another dial');
 });
 
-test('fields are narrower the more they pay and never narrower than DIAL says, the opening is slower, and the speed changes both between holds and inside each', () => {
-  const least = PAYS.map((k) => DIAL[k]), most = PAYS.map((k) => DIAL[k] + MORE[k]), seen = PAYS.map(() => []); assert.ok(most[0] < 0.55 * 0.256, '1 is about half as wide as it was');
-  const pace = { easy: [], full: [] };
+test('fields are narrower the more they pay, to the finger and to the eye, never shorter than FIELD says, and the speed changes from hold to hold, inside each, and up to the finish', () => {
+  const seen = PAYS.map(() => []), pace = [[], [], []];
   for (const d of deals(120)) {
-    d.marks.forEach((m, i) => { if (i % 2) { const k = (i - 1) / 2, w = m - d.marks[i - 1]; assert.ok(w > least[k] - 1e-9 && w < most[k] + 1e-9 && (!k || w < d.marks[i - 2] - d.marks[i - 3]), `${k}: ${w}`); seen[k].push(w); } else if (i) assert.ok(m - d.marks[i - 1] > 0.044, 'a gap that can be seen'); });
-    assert.ok(d.marks[0] >= 0.17 && d.marks.at(-1) < 0.93);
+    for (const list of [d.marks, d.edges]) for (let i = 3; i < list.length; i += 2) assert.ok(list[i] - list[i - 1] < list[i - 2] - list[i - 3], `round ${d.seed}, pull ${d.n}: ${list}`);
+    d.marks.forEach((m, i) => { if (i % 2) { const k = (i - 1) / 2, ms = d.edges[i] - d.edges[i - 1]; assert.ok(ms >= FIELD[PAYS[k]] - 1, `${k}: ${ms}`); seen[k].push(m - d.marks[i - 1]); } else if (i) assert.ok(m - d.marks[i - 1] > 0.044, 'a gap that can be seen'); });
+    assert.ok(d.marks[0] >= 0.17 && d.marks.at(-1) < 0.945, `${d.marks}`);
     // speed in dial per second, five places in the part that is always there
     const at = [0.10, 0.25, 0.40, 0.55].map((v) => { let ms = 400; while (needleAt(ms, d) < v) ms += 2; return ms; }), speed = at.slice(1).map((ms, i) => 150 / (ms - at[i]));
-    if (d.n >= 4) assert.ok(Math.max(...speed) / Math.min(...speed) > 1.12, `round ${d.seed}, pull ${d.n}: ${speed}`);
-    (d.n < 4 ? pace.easy : pace.full).push(d.pace);
+    assert.ok(Math.max(...speed) / Math.min(...speed) > 1.12, `round ${d.seed}, pull ${d.n}: ${speed}`);
+    pace[Math.min(2, Math.floor(d.n / 4))].push(d.pace);
   }
-  seen.forEach((w, k) => assert.ok(Math.max(...w) - Math.min(...w) > 0.9 * (most[k] - least[k]), `${PAYS[k]} varies`));
-  assert.ok(Math.min(...pace.easy) >= 3000 && Math.max(...pace.full) / Math.min(...pace.full) > 1.25);
+  seen.forEach((w, k) => assert.ok(Math.max(...w) - Math.min(...w) > 0.02, `${PAYS[k]} varies`));
+  const mean = (l) => l.reduce((a, b) => a + b) / l.length; assert.ok(mean(pace[0]) > 1.12 * mean(pace[1]) && mean(pace[1]) > 1.05 * mean(pace[2]), `${pace.map(mean)}`);
+  for (const l of pace) assert.ok(Math.max(...l) / Math.min(...l) > 1.2);
 });
 
 test('there is time: to aim at every field with a TV and a phone in between, and to choose after the hatch has answered', () => {
@@ -145,13 +191,21 @@ test('there is time: to aim at every field with a TV and a phone in between, and
   let hint = Infinity; const least = { safe: Infinity, sweet: Infinity, top: Infinity, seven: Infinity };
   for (const d of deals()) {
     PAYS.slice(0, d.seven ? 4 : 3).forEach((k, i) => { least[k] = Math.min(least[k], d.edges[i * 2 + 1] - d.edges[i * 2]); });
-    hint = Math.min(hint, d.edges[4] - d.edges[1]);                                                  // from the hatch to the first ms of 5
+    hint = Math.min(hint, d.edges[4] - d.edges[1]);                                                  // from the hatch, as the needle leaves 1, to the first ms of 5
     const slack = d.edges[5] - 1 - middleOf(d, 'top');
     assert.ok(slack >= 74, `let go on the middle of 5: ${slack} ms`);
     for (const late of [0, 40, 60]) for (const k of d.seven ? PAYS : PAYS.slice(0, 3)) assert.equal(zoneAt(middleOf(d, k) + late, d), k, `${k}, ${late} ms late`);
   }
   assert.ok(least.safe >= 200 && least.sweet >= 180 && least.top >= 150 && least.seven >= 120, JSON.stringify(least));
-  assert.ok(hint >= 450, `the answer comes ${hint} ms before 5 begins, and 5 can still be left for later after that`);
+  assert.ok(hint >= 450, `the answer comes ${hint} ms before 5 begins, when 1 can no longer be had`);
+});
+
+test('it is quick, and quicker towards the finish: the first field, a hold for 1 and the longest worthwhile hold with its rest', () => {
+  const middle = (list) => list.sort((a, b) => a - b)[Math.floor(list.length / 2)], hand = (n) => [...deals(120)].filter((d) => Math.min(2, Math.floor(d.n / 4)) === n), best = (d) => middleOf(d, d.seven ? 'seven' : 'top') + RULES.restMs.top;
+  const [first, second, last] = [0, 1, 2].map((n) => middle(hand(n).map(best)));
+  assert.ok(first < 2500 && last < 2250 && last < 0.93 * first && second < first && last < second, `${first} ${second} ${last}`);
+  for (const n of [0, 1, 2]) { const start = hand(n).map((d) => d.edges[0]); assert.ok(Math.min(...start) > 600 && middle(start) < 850, `${Math.min(...start)} ${middle(start)}`); }
+  assert.ok(middle(hand(2).map((d) => middleOf(d, 'safe') + RULES.restMs.safe)) < 1350);
 });
 
 test('daring pays: two fives and two misses beat what the same time gives in ones', () => {
