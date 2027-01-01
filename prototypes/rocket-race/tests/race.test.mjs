@@ -141,7 +141,7 @@ test('looking pays better than any steady rhythm: the best fixed time of all, ov
   // the sum above against real presses: the same time to the ms, also for a finger that gets stuck on a card
   assert.deepEqual(play(7919, 1, 2, () => 890).outcomes.map((o) => o.kind), ['tap', 'tap']);
   for (const [seed, slot, ms] of [[7919, 1, 890], [7919, 1, 1110], [0, 0, 1110], [15_838, 2, 1380], [23_757, 3, 1480], [31_676, 0, 1750]]) {
-    assert.equal(fill(Array.from({ length: 64 }, (_, n) => dealFor(seed, slot, n)), () => ms), play(seed, slot, 64, () => ms).full, `round ${seed}, lane ${slot}, ${ms} ms`);
+    assert.equal(fill(Array.from({ length: 128 }, (_, n) => dealFor(seed, slot, n)), () => ms), play(seed, slot, 128, () => ms).full, `round ${seed}, lane ${slot}, ${ms} ms`);
   }
   const mean = (list) => list.reduce((a, b) => a + b) / list.length, ones = rounds.map((r) => fill(r, (d) => middleOf(d, 'safe'))), eyes = rounds.map((r) => fill(r, (d) => middleOf(d, d.seven ? 'seven' : 'top')));
   let best = { ms: 0, mean: Infinity, wins: 0 }, most = 0;
