@@ -1,4 +1,4 @@
-// Rocket race rules. Pure: (state, action) -> state. No clock, no I/O.
+// Rocket race timing. What is played is this with steering on top: styring.mjs. Pure: (state, action) -> state. No clock, no I/O.
 // Every `at` is the server's own time in ms. The browser never supplies one.
 
 export const RULES = Object.freeze({
@@ -32,7 +32,7 @@ function roll(...keys) {
   for (const k of keys) { h = Math.imul(h ^ (k + 0x7f4a7c15), 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; }
   return (h >>> 0) / 4294967296;
 }
-const shuffled = (list, ...keys) => list.map((v, i) => [roll(...keys, i), v]).sort((a, b) => a[0] - b[0]).map(([, v]) => v);
+export const shuffled = (list, ...keys) => list.map((v, i) => [roll(...keys, i), v]).sort((a, b) => a[0] - b[0]).map(([, v]) => v);
 
 /**
  * Four cards make a hand: every speed and every wave once, and a 7 on two of them. In a hand every lane gets the same four
@@ -87,9 +87,9 @@ export const wakeAt = (lane) => (lane.waiting ? lane.restUntil : burstAt(lane));
 
 export const zoneAt = (heldMs, deal) => (heldMs >= redAt(deal) ? 'red' : KINDS[deal.edges.filter((edge) => heldMs >= edge).length]);
 
-function settle(state, id, kind, at) {
+function settle(state, id, kind, at, worth = RULES.units[kind]) {
   const lane = state.lanes[id];
-  const fuel = Math.max(0, Math.min(RULES.tank, lane.fuel + RULES.units[kind]));
+  const fuel = Math.max(0, Math.min(RULES.tank, lane.fuel + worth));
   // A tap or a cancel keeps the same deal, so nobody can skip a hard one.
   const attempt = lane.attempt + (kind === 'tap' || kind === 'cancel' ? 0 : 1);
   const next = {
@@ -122,8 +122,9 @@ export function tick(state, at) {
 }
 
 /** action: { type: 'down' | 'up' | 'cancel', player, seq, at }. Returns { state, rejected }.
+ *  judge(kind, lane, heldMs) -> [kind, units]: what steering makes of a lift that was timed here (styring.mjs).
  *  'resting' means not yet: the finger waits, and tick() begins its hold unless it is lifted first. */
-export function input(state, { type, player, seq, at }) {
+export function input(state, { type, player, seq, at }, judge = (kind) => [kind]) {
   let next = tick(state, at);
   const reject = (rejected) => ({ state: next, rejected });
   if (!Object.hasOwn(next.lanes, player)) return reject('unknown-player');
@@ -141,8 +142,8 @@ export function input(state, { type, player, seq, at }) {
     return { state: next, rejected: null };
   }
   if (lane.pressedAt === null) { put({ waiting: false }); return reject('not-holding'); }
-  const kind = type === 'cancel' ? 'cancel' : zoneAt(next.now - lane.pressedAt, lane.deal);
-  return { state: settle(next, player, kind, next.now), rejected: null };
+  const held = next.now - lane.pressedAt, [kind, worth] = type === 'cancel' ? ['cancel'] : judge(zoneAt(held, lane.deal), lane, held);
+  return { state: settle(next, player, kind, next.now, worth), rejected: null };
 }
 
 /** Needle position 0..1 for a hold of `heldMs`: the timeline above read the other way. In red it runs to its stop. */

@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AWAY_MS, COUNTDOWN_MS, PADS, REMATCH_MS, cleanName, createRoom } from '../room.mjs';
 import { RULES, dealFor, middleOf, redAt } from '../race.mjs';
+import { SIDES } from '../styring.mjs';
 
 function table(...names) {
   const room = createRoom({ seedOf: () => 0 });
@@ -16,10 +17,13 @@ function table(...names) {
     start() { assert.equal(room.host('start', now), null); api.wait(COUNTDOWN_MS); },
     touch: (seat, type, extra = {}) => room.press(seat, { type, seq: seqs[seat]++, round: room.show(now).round, ...extra }, now),
     lane: (seat) => room.show(now).race.lanes[PADS[seat]],
+    /** A finger goes down and slides to this hold's circle. */
+    hold(seat) { const r = api.touch(seat, 'down'); api.slide(seat); return r; },
+    slide(seat) { const [x, y] = SIDES[api.lane(seat).side]; return api.touch(seat, 'move', { x, y }); },
     /** ms into this seat's next hold: the middle of field 3. */
     three: (seat) => middleOf(api.lane(seat).deal, 'sweet'),
     /** One hold that takes three, from rest to rest. */
-    take(seat) { const a = api.three(seat); api.touch(seat, 'down'); api.wait(a); api.touch(seat, 'up'); api.wait(500); },
+    take(seat) { const a = api.three(seat); api.hold(seat); api.wait(a); api.touch(seat, 'up'); api.wait(500); },
     win(seat) { while (!room.show(now).race.winner) api.take(seat); },
   };
   return api;
@@ -55,25 +59,26 @@ test('stale rounds, replays, junk and a rival\'s lane change nothing', () => {
   const t = table('Nora', 'Villads');
   t.start();
   const round = t.room.show(t.now).round;
-  t.room.press(0, { type: 'down', seq: 0, round }, t.now);
+  const [x, y] = SIDES[t.lane(0).side], wide = { type: 'move', seq: 1, round, x, y };
+  t.room.press(0, { type: 'down', seq: 0, round }, t.now); t.room.press(0, wide, t.now);
   t.wait(t.three(0));
-  assert.equal(t.room.press(0, { type: 'up', seq: 1, round: round - 1 }, t.now), 'round');
+  assert.equal(t.room.press(0, { type: 'up', seq: 2, round: round - 1 }, t.now), 'round');
   assert.equal(t.room.press(0, { type: 'up', seq: 0, round }, t.now), 'stale');
   for (const seq of [-1, 1.5, '1', null, NaN, 2 ** 60, undefined]) assert.equal(t.room.press(0, { type: 'up', seq, round }, t.now), 'invalid');
   assert.equal(t.room.press(0, undefined, t.now), 'round');
-  assert.equal(t.room.press(0, { type: 'win', seq: 1, round }, t.now), 'invalid');
+  assert.equal(t.room.press(0, { type: 'win', seq: 2, round }, t.now), 'invalid');
   assert.equal(t.room.press(1, { type: 'up', seq: 0, round, player: 'p1', seat: 0 }, t.now), 'not-holding', 'the seat comes from the connection');
   assert.equal(t.lane(0).fuel, 0);
-  assert.equal(t.room.press(0, { type: 'up', seq: 1, round }, t.now), null);
+  assert.equal(t.room.press(0, { type: 'up', seq: 2, round }, t.now), null);
   assert.equal(t.lane(0).fuel, 3);
-  assert.equal(t.room.press(0, { type: 'up', seq: 1, round }, t.now), 'stale');
+  assert.equal(t.room.press(0, { type: 'up', seq: 2, round }, t.now), 'stale');
   assert.equal(t.lane(0).fuel, 3, 'one release pays once');
 });
 
 test('cancel and a lost phone neither pay nor cost; the seat and its fuel wait', () => {
   const t = table('Nora', 'Villads');
   t.start(); t.take(0);
-  t.touch(0, 'down'); t.wait(t.three(0)); t.touch(0, 'cancel');
+  t.hold(0); t.wait(t.three(0)); t.touch(0, 'cancel');
   assert.deepEqual([t.lane(0).fuel, t.lane(0).outcome.kind], [3, 'cancel']);
   t.wait(500); t.touch(0, 'down'); t.wait(t.lane(0).deal.edges[1] + 5);        // in a gap: a lift would have cost one
   t.room.away(0, t.now);
@@ -91,11 +96,12 @@ test('cancel and a lost phone neither pay nor cost; the seat and its fuel wait',
 test('a press a little early starts when the rest ends, unless the finger has gone', () => {
   const t = table('Nora', 'Villads');
   t.start();
-  t.touch(0, 'down'); t.wait(t.three(0)); t.touch(0, 'up');
+  t.hold(0); t.wait(t.three(0)); t.touch(0, 'up');
   t.wait(200); assert.equal(t.touch(0, 'down'), 'resting');
   t.wait(249); assert.equal(t.lane(0).pressedAt, null);
   t.wait(1); const began = t.lane(0).pressedAt;
   assert.ok(began !== null && began === t.lane(0).restUntil);
+  t.touch(0, 'move', { x: 0, y: 0 }); t.slide(0);                 // where it is when its hold begins, and then the slide
   t.wait(t.lane(0).deal.edges[2]); assert.equal(t.touch(0, 'up'), null);
   assert.equal(t.lane(0).outcome.kind, 'sweet');
   for (const gone of ['up', 'cancel']) {
@@ -110,7 +116,7 @@ test('the first full tank wins once; other holds are put down and nothing leaks 
   while (t.lane(1).fuel < RULES.tank - 1) t.take(1);
   while (t.lane(0).fuel < RULES.tank - 1) t.take(0);
   const [mine, theirs] = [t.three(0), t.three(1)], first = mine > theirs ? 0 : 1;                       // two different deals, let go at the same instant
-  t.touch(first, 'down'); t.wait(Math.abs(mine - theirs)); t.touch(1 - first, 'down'); t.wait(Math.min(mine, theirs));
+  t.hold(first); t.wait(Math.abs(mine - theirs)); t.hold(1 - first); t.wait(Math.min(mine, theirs));
   assert.equal(t.touch(1, 'up'), null);
   assert.equal(t.touch(0, 'up'), 'finished', 'same instant, second to arrive');
   const { race, round } = t.room.show(t.now);
@@ -162,25 +168,25 @@ test('a finger still down when the countdown ends begins there: no earlier, no f
   t.wait(459); assert.equal(t.lane(0).pressedAt, null);
   t.wait(1);
   assert.deepEqual(PADS.map((_, i) => t.lane(i).pressedAt), [0, null, null, null]);
-  const last = t.lane(0).deal.edges[1] - 1; t.wait(last); t.touch(0, 'up');
+  const last = t.lane(0).deal.edges[1] - 1; t.touch(0, 'move', { x: 0, y: 0 }); t.slide(0); t.wait(last); t.touch(0, 'up');
   assert.deepEqual([t.lane(0).outcome.kind, t.lane(0).outcome.heldMs], ['safe', last], 'the countdown added nothing');
 });
 
 test('an old release that arrives twice does not lift a finger that waits', () => {
   const t = table('Nora', 'Villads');
-  t.start(); const { round } = t.room.show(t.now), press = (type, seq) => t.room.press(0, { type, seq, round }, t.now);
-  press('down', 0); t.wait(t.three(0)); press('up', 1); const ends = t.lane(0).restUntil;
-  t.wait(100); assert.equal(press('down', 2), 'resting');
-  t.wait(30); assert.equal(press('up', 1), 'stale');
+  t.start(); const { round } = t.room.show(t.now), press = (type, seq, at = {}) => t.room.press(0, { type, seq, round, ...at }, t.now), circle = () => { const [x, y] = SIDES[t.lane(0).side]; return { x, y }; };
+  press('down', 0); press('move', 1, circle()); t.wait(t.three(0)); press('up', 2); const ends = t.lane(0).restUntil;
+  t.wait(100); assert.equal(press('down', 3), 'resting');
+  t.wait(30); assert.equal(press('up', 2), 'stale');
   t.wait(320); assert.equal(t.lane(0).pressedAt, ends, 'begins when the rest ends');
-  t.wait(middleOf(t.lane(0).deal, 'safe')); press('up', 3); t.wait(50); press('down', 4); t.wait(20); press('up', 5); t.wait(1000);
+  press('move', 4, { x: 0, y: 0 }); press('move', 5, circle()); t.wait(middleOf(t.lane(0).deal, 'safe')); press('up', 6); t.wait(50); press('down', 7); t.wait(20); press('up', 8); t.wait(1000);
   assert.deepEqual([t.lane(0).pressedAt, t.lane(0).fuel], [null, 4], 'a real release in the rest still cancels, unpaid');
 });
 
 test('the phone is told what really moved: a miss, a miss on an empty tank, and a five that only partly fits', () => {
   const t = table('Nora', 'Villads');
   t.start();
-  const hold = (aim) => { const { deal } = t.lane(0), ms = aim === 'gap' ? deal.edges[3] + 5 : aim === 'red' ? redAt(deal) + 5 : middleOf(deal, aim); t.touch(0, 'down'); t.wait(ms); t.touch(0, 'up'); t.wait(950); const l = t.room.showSeat(0, t.now).lane; return [l.outcome.kind, l.outcome.units, l.fuel]; };
+  const hold = (aim) => { const { deal } = t.lane(0), ms = aim === 'gap' ? deal.edges[3] + 5 : aim === 'red' ? redAt(deal) + 5 : middleOf(deal, aim); t.hold(0); t.wait(ms); t.touch(0, 'up'); t.wait(950); const l = t.room.showSeat(0, t.now).lane; return [l.outcome.kind, l.outcome.units, l.fuel]; };
   assert.equal(t.room.showSeat(0, t.now).tank, RULES.tank);
   assert.deepEqual(['gap', 'top', 'gap', 'top', 'red'].map(hold), [['gap', 0, 0], ['top', 5, 5], ['gap', -1, 4], ['top', 5, 9], ['red', -2, 7]]);
   while (t.lane(0).fuel < RULES.tank - 4) t.take(0);
