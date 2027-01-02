@@ -14,6 +14,16 @@ npm.cmd test --workspace @party-game/server -- signal-sprint-reference
 The first command builds the shared package used by both the runner and the focused test.
 The full `npm.cmd test` also builds it automatically.
 
+## Source and focused check
+
+The server [game rules](../apps/server/src/signal-sprint-game.ts) determine
+targets, points, the 600 ms stun, and the round end. The
+[game tests](../apps/server/tests/signal-sprint-game.test.ts) cover the rules
+in isolation. To verify the room path, run the focused reference test above.
+Its [timeline fixture](../apps/server/tests/fixtures/signal-sprint-reference.json)
+includes a press repeated when its colour is valid again, and a press exactly
+at the round deadline. Neither adds a point.
+
 ## Timeline
 
 [`signal-sprint-reference.json`](../apps/server/tests/fixtures/signal-sprint-reference.json)
