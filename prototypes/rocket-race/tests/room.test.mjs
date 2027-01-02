@@ -3,7 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AWAY_MS, COUNTDOWN_MS, PADS, REMATCH_MS, cleanName, createRoom } from '../room.mjs';
 import { RULES, dealFor, middleOf, redAt } from '../race.mjs';
-import { SIDES } from '../styring.mjs';
+import { safeRoute } from '../styring.mjs';
+
+/** What a phone says in one report when the thumb has gone round the fences to this lane's circle. */
+const around = ({ side, turn }) => { const way = safeRoute(side, turn), [x, y] = way.pop(); return { x, y, path: way.flat() }; };
 
 function table(...names) {
   const room = createRoom({ seedOf: () => 0 });
@@ -19,7 +22,7 @@ function table(...names) {
     lane: (seat) => room.show(now).race.lanes[PADS[seat]],
     /** A finger goes down and slides to this hold's circle. */
     hold(seat) { const r = api.touch(seat, 'down'); api.slide(seat); return r; },
-    slide(seat) { const [x, y] = SIDES[api.lane(seat).side]; return api.touch(seat, 'move', { x, y }); },
+    slide: (seat) => api.touch(seat, 'move', around(api.lane(seat))),
     /** ms into this seat's next hold: the middle of field 3. */
     three: (seat) => middleOf(api.lane(seat).deal, 'sweet'),
     /** One hold that takes three, from rest to rest. */
@@ -59,7 +62,7 @@ test('stale rounds, replays, junk and a rival\'s lane change nothing', () => {
   const t = table('Nora', 'Villads');
   t.start();
   const round = t.room.show(t.now).round;
-  const [x, y] = SIDES[t.lane(0).side], wide = { type: 'move', seq: 1, round, x, y };
+  const wide = { type: 'move', seq: 1, round, ...around(t.lane(0)) };
   t.room.press(0, { type: 'down', seq: 0, round }, t.now); t.room.press(0, wide, t.now);
   t.wait(t.three(0));
   assert.equal(t.room.press(0, { type: 'up', seq: 2, round: round - 1 }, t.now), 'round');
@@ -174,7 +177,7 @@ test('a finger still down when the countdown ends begins there: no earlier, no f
 
 test('an old release that arrives twice does not lift a finger that waits', () => {
   const t = table('Nora', 'Villads');
-  t.start(); const { round } = t.room.show(t.now), press = (type, seq, at = {}) => t.room.press(0, { type, seq, round, ...at }, t.now), circle = () => { const [x, y] = SIDES[t.lane(0).side]; return { x, y }; };
+  t.start(); const { round } = t.room.show(t.now), press = (type, seq, at = {}) => t.room.press(0, { type, seq, round, ...at }, t.now), circle = () => around(t.lane(0));
   press('down', 0); press('move', 1, circle()); t.wait(t.three(0)); press('up', 2); const ends = t.lane(0).restUntil;
   t.wait(100); assert.equal(press('down', 3), 'resting');
   t.wait(30); assert.equal(press('up', 2), 'stale');

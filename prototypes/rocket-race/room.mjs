@@ -2,7 +2,7 @@
 // every call gets the server's clock in ms, so tests can run it in made-up time. race.mjs owns the rules.
 import { randomBytes, randomInt } from 'node:crypto';
 import { RULES, wakeAt } from './race.mjs';
-import { MODES, createRace, input, tick } from './styring.mjs';
+import { MODES, createRace, fencesOf, input, tick } from './styring.mjs';
 import { LAUNCH } from './public/launch.js';
 
 export const PADS = Object.freeze(['p1', 'p2', 'p3', 'p4']);
@@ -27,8 +27,8 @@ export function createRoom({ seedOf = () => randomInt(2 ** 31) } = {}) {
   const idle = () => phase === 'lobby' || over();
   const raceTime = (now) => now - startAt;  // below zero in the countdown, which the rules see as one long rest
   const winner = () => (race?.winner ? { seat: PADS.indexOf(race.winner), name: names[race.winner] } : null);
-  const act = (pad, type, seq, now, x, y) => {
-    const r = input(race, { type, player: pad, seq, at: raceTime(now), x, y });
+  const act = (pad, type, seq, now, x, y, path) => {
+    const r = input(race, { type, player: pad, seq, at: raceTime(now), x, y, path });
     race = r.state;
     return r.rejected;
   };
@@ -80,13 +80,13 @@ export function createRoom({ seedOf = () => randomInt(2 ** 31) } = {}) {
     },
     leave(seat, now) { advance(now); letGo(PADS[seat], now); seats[seat] = null; },
     /** A finger. Returns why it was refused, or null. Only the round it was meant for counts. */
-    press(seat, { type, seq, round: meant, x, y } = {}, now) {
+    press(seat, { type, seq, round: meant, x, y, path } = {}, now) {
       advance(now);
       if (meant !== round || phase === 'lobby') return 'round';
       if (!Number.isSafeInteger(seq) || seq < 0 || seq > 1e9) return 'invalid';
-      return act(PADS[seat], type, seq * 2, now, x, y);   // even numbers are the phone's, so letGo never uses one of them up
+      return act(PADS[seat], type, seq * 2, now, x, y, path);   // even numbers are the phone's, so letGo never uses one of them up
     },
-    /** How this seat's finger is led right now: 'none', 'on', 'off', or null without a hold. */
+    /** How this seat's finger is led right now: 'none', 'on', 'off', 'hit', or null without a hold. */
     led: (seat) => race?.lanes[PADS[seat]]?.grip?.word ?? null,
     /** From the TV only. `meant`: the round on the screen when the button was pressed; a late click changes nothing. `mode`: one of MODES, with 'styr' and 'start'. */
     host(command, now, meant = round, mode = styr) {
@@ -120,6 +120,7 @@ export function createRoom({ seedOf = () => randomInt(2 ** 31) } = {}) {
         lane: lane && {
           fuel: lane.fuel, holding: lane.pressedAt !== null, rest: Math.max(0, lane.restUntil - raceTime(now)), waiting: lane.waiting,
           side: styr === 'mobil' ? lane.side : null, led: lane.grip?.word ?? null,       // the circle of the next lift is on one screen only
+          hegn: fencesOf(lane.turn),                                                     // and the fences on the phone alone: they stand alike round every way, so they tell no more
           outcome: lane.outcome && { kind: lane.outcome.kind, units: lane.outcome.units, at: lane.outcome.at, led: lane.outcome.grip?.word ?? 'none' },
         },
         winner: winner(),
