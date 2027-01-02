@@ -119,7 +119,7 @@ export function createRoom({ seedOf = () => randomInt(2 ** 31) } = {}) {
         nextSeq: lane ? Math.floor(lane.lastSeq / 2) + 1 : 0,
         lane: lane && {
           fuel: lane.fuel, holding: lane.pressedAt !== null, rest: Math.max(0, lane.restUntil - raceTime(now)), waiting: lane.waiting,
-          side: styr === 'mobil' ? lane.side : null, led: lane.grip?.word ?? null,       // the circle of the next lift is on one screen only
+          side: styr === 'mobil' ? lane.side : null, led: lane.grip?.word ?? null, ramt: lane.grip?.fence ?? -1,       // the circle of the next lift is on one screen only
           hegn: fencesOf(lane.turn),                                                     // and the fences on the phone alone: they stand alike round every way, so they tell no more
           outcome: lane.outcome && { kind: lane.outcome.kind, units: lane.outcome.units, at: lane.outcome.at, led: lane.outcome.grip?.word ?? 'none' },
         },

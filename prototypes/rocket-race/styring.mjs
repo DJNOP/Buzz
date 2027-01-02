@@ -30,24 +30,37 @@ export const dangerRoute = (side) => [[...quarters(SIDES[side], 1)], [...SIDES[s
 
 const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const turned = (a, b, c) => Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
-/** From a place to the nearest point of a line from a to b. */
-const off = (p, a, b) => { const d = [b[0] - a[0], b[1] - a[1]], k = Math.max(0, Math.min(1, ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / (d[0] ** 2 + d[1] ** 2 || 1))); return far(p, [a[0] + k * d[0], a[1] + k * d[1]]); };
-/** Whether a finger that went straight from a to b has been on a fence anywhere on its way. Its very edge is the fence too. */
-const meets = (a, b, turn) => fencesOf(turn).some(([x1, y1, x2, y2, half]) => {
+/** Whether p is within `half` of the line from a to b. Every place and width is a whole number, so this is exact: a finger that only just touches has touched. */
+function within(p, a, b, half) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], x = p[0] - a[0], y = p[1] - a[1], long = dx * dx + dy * dy, along = x * dx + y * dy;
+  if (along <= 0) return x * x + y * y <= half * half;
+  if (along >= long) return (p[0] - b[0]) ** 2 + (p[1] - b[1]) ** 2 <= half * half;
+  return (x * dy - y * dx) ** 2 <= half * half * long;
+}
+/** Whether a finger that went straight from a to b has been on this fence anywhere on its way. Its very edge is the fence too. */
+const touches = (a, b, [x1, y1, x2, y2, half]) => {
   const c = [x1, y1], d = [x2, y2];
-  return (turned(a, b, c) * turned(a, b, d) < 0 && turned(c, d, a) * turned(c, d, b) < 0) || Math.min(off(a, c, d), off(b, c, d), off(c, a, b), off(d, a, b)) <= half;
-});
+  return (turned(a, b, c) * turned(a, b, d) < 0 && turned(c, d, a) * turned(c, d, b) < 0) || within(a, c, d, half) || within(b, c, d, half) || within(c, a, b, half) || within(d, a, b, half);
+};
+/** Which fence a straight way from a to b comes to first, or -1. Only a way that touches several has to be walked to find out. */
+function meets(a, b, turn) {
+  const fences = fencesOf(turn), met = fences.map((_, i) => i).filter((i) => touches(a, b, fences[i]));
+  if (met.length < 2) return met[0] ?? -1;
+  const when = (i) => { let low = 0, high = 1; for (let n = 0; n < 20; n += 1) { const k = (low + high) / 2, [x1, y1, x2, y2, half] = fences[i]; if (touches(a, [a[0] + k * (b[0] - a[0]), a[1] + k * (b[1] - a[1])], [x1, y1, x2, y2, half + 1e-6])) high = k; else low = k; } return high; };
+  return met.map((i) => [when(i), i]).sort((p, q) => p[0] - q[0])[0][1];
+}
 /** Further out than the circle is as far as the circle, so a long slide the right way is right. */
 const stop = (at) => { const k = STEER.reach / Math.max(STEER.reach, Math.hypot(...at)); return [Math.round(at[0] * k), Math.round(at[1] * k)]; };
 /** A hold that has just begun. `from` is the first place the finger is reported at, and the slide is counted from there: wherever a finger goes down or has waited, it has not slid yet. */
-const fresh = (now) => ({ from: null, at: [0, 0], was: [0, 0], t: now, slid: false, word: 'none', since: now, prior: null });
+const fresh = (now) => ({ from: null, at: [0, 0], was: [0, 0], t: now, slid: false, word: 'none', fence: -1, since: now, prior: null });
 
-/** One place further. word: 'none' has not slid, 'on' is at the circle, 'off' is somewhere else, and 'hit' has met a fence, which lasts until the finger lifts. */
+/** One place further. word: 'none' has not slid, 'on' is at the circle, 'off' is somewhere else, and 'hit' has met a fence, which lasts until the finger lifts. fence: the one it came to first, or -1. */
 function step(grip, spot, { side, turn }) {
   const at = stop(spot), from = grip.from ?? at, way = far(at, from), slid = grip.slid || way >= STEER.slide, near = far(at, SIDES[side]) <= (grip.word === 'on' ? STEER.leave : STEER.enter);
   const wrong = way >= STEER.off && Object.values(SIDES).some((other) => far(at, other) < far(at, SIDES[side]));
-  const word = grip.word === 'hit' || meets(grip.from ? grip.at : at, at, turn) ? 'hit' : slid && near ? 'on' : slid && (grip.word !== 'none' || wrong) ? 'off' : 'none';
-  return { ...grip, from, at, slid, word };
+  const fence = grip.word === 'hit' ? grip.fence : meets(grip.from ? grip.at : at, at, turn);
+  const word = fence >= 0 ? 'hit' : slid && near ? 'on' : slid && (grip.word !== 'none' || wrong) ? 'off' : 'none';
+  return { ...grip, from, at, slid, word, fence };
 }
 /** path: the places since the last report, the newest last. Each is judged as if it had been reported alone. was, t, since, prior: for the picture and the sound only, which see one change for a whole report. */
 function led(grip, path, lane, now) {

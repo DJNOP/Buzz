@@ -257,6 +257,28 @@ test('the edge of a fence is the fence: a thumb exactly on it has met it, and on
   assert.equal(Math.hypot(28 - fencesOf(0)[0][0], -37 - fencesOf(0)[0][1]), fencesOf(0)[0][4]);
 });
 
+test('a slide that only just touches the end of a fence has met it, however it is reported', () => {
+  for (const [way, units] of [[[[18, -4], [39, -76]], 0], [[[18, -4], [25, -28], [39, -76]], 0], [[[17, -4], [39, -76]], 3], [[[19, -4], [39, -76]], 0]]) for (const back of [false, true]) {
+    let state = createRace(['p1', 'p2'], 2); const { deal, side, turn } = state.lanes.p1, [x, y] = way.at(-1); assert.deepEqual([side, turn], ['up', 0]);
+    const put = (seq, type, at, more) => { const r = input(state, { type, player: 'p1', seq, at, ...more }); state = r.state; assert.equal(r.rejected, null); };
+    put(0, 'down', 0); put(1, 'move', 250, { x, y, path: way.slice(0, -1).flat() });
+    if (back) put(2, 'move', 300, { x: 18, y: -76 });      // what was met stays met
+    put(3, 'up', middleOf(deal, 'sweet')); assert.deepEqual([state.lanes.p1.fuel, state.lanes.p1.outcome.grip.word], [units, units ? 'on' : 'hit'], JSON.stringify(way));
+  }
+  // and the same a quarter further on, for every fence, both ways along the line
+  const quarter = ([x, y], n) => (n ? quarter([0 - y, x], n - 1) : [x, y]), sides = ['up', 'right', 'down', 'left'];
+  for (let n = 0; n < 4; n += 1) for (const [x, word] of [[17, 'on'], [18, 'hit'], [19, 'hit']]) {
+    const way = [[x, -4], [39, -76]].map((spot) => quarter(spot, n));
+    assert.equal(told(way, [2], { side: sides[n] }).word, word, `${n} ${x}`); assert.equal(told([...way].reverse(), [2], { side: sides[n], from: way[1] }).word === 'hit', word === 'hit', `${n} ${x} back`);
+  }
+});
+
+test('a straight way through several fences names the one it came to first', () => {
+  const first = (way, turn = 0) => { const r = rig(ONE, 0, turn); r.send('down', 0, ...way[0]); r.once(way.slice(1), 200); return r.lane.grip.fence; };
+  for (const [way, fence] of [[[[0, -80], [90, 10], [0, 90]], 0], [[[-90, -60], [90, -60]], 3], [[[90, -60], [-90, -60]], 0], [[[0, 90], [0, 0]], -1]]) assert.equal(first(way), fence, JSON.stringify(way));
+  const r = rig(); r.send('down', 0); r.once([[60, -60], [0, 0], [60, 60]], 200); assert.equal(r.lane.grip.fence, 0, 'and it stays that one');
+});
+
 test('bent fences stop a straight slide from the centre to anywhere on a circle, but one from a little beside it that touches nothing is paid', () => {
   for (const turn of [1, -1]) for (const side of Object.keys(SIDES)) {
     let n = 0; const [cx, cy] = SIDES[side];
